@@ -21,7 +21,7 @@
     semana: {aba: "📅 Rota da semana", titulo: "Rota da semana", semanal: true,
              dica: "Rota de todo dia, de <b>segunda a sexta</b>. Na tela da lista, as setas ‹ › (ou deslizar o dedo) trocam o dia. Cada dia começa todo verde."},
     fam:    {aba: "🎓 FAM", titulo: "FAM", semanal: true,
-             dica: "Turma da <b>FAM</b>, de segunda a sexta. As setas ‹ › trocam o dia; o 🚫 marca quem avisou que não vai."},
+             dica: "Turma da <b>FAM</b>, de segunda a sexta. As setas ‹ › trocam o dia; o <b>Não vai</b> marca quem avisou que não vai."},
     cinema: {aba: "🎬 Cinema", titulo: "Passeio do Cinema · 28/11", semanal: false,
              dica: "Toque na <b>foto do motorista</b> pra abrir a lista do cinema. Verde = falta pegar; pegou, toca e fica <b style=\"color:#d93025\">vermelho</b>."}
   };
@@ -30,7 +30,9 @@
   const novosLocais = {};                                   // listas novas que ainda não têm nenhuma van salva
   const deServidor = r => ({semana: (r && r.semana) || {}, fam: (r && r.fam) || {}, cinema: (r && r.vans) || {}, eventos: Object.assign({}, novosLocais, (r && r.eventos) || {})});
   const evId = m => /^ev:/.test(m) ? m.slice(3) : "";
+  const temCinema = () => !carregado || Object.keys(listas.cinema || {}).length > 0;   // apagou o cinema: a aba some
   function info(m){
+    if (m === "cinema" && !temCinema()) return null;
     if (MODOS[m]) return MODOS[m];
     const e = listas.eventos[evId(m)];
     return e ? {aba: "📋 " + e.nome, titulo: e.nome, semanal: false, evento: true,
@@ -65,7 +67,7 @@
       <p class="msg-err" id="embErr" role="alert"></p>
     </div>
     <p class="ok-msg" id="embOk" role="status"></p>
-    ${MOT ? "" : `<button class="btn btn-link emb-apaga" type="button" id="embApaga" hidden>🗑️ Apagar esta lista</button>`}
+    <button class="btn btn-link emb-apaga" type="button" id="embApaga" hidden>🗑️ Apagar esta lista (não uso mais)</button>
     ${MOT ? "" : `<div class="emb-mot">
       <b>🔑 Área dos motoristas</b>
       <p class="emb-ajuda" style="margin:0">Daniel, Joyce, Luiz e Cíntia entram em <a href="motorista.html" target="_blank" rel="noopener">⋮ › Área dos motoristas</a> com uma senha só deles. Lá eles veem e editam <b>só as listas</b>, nada do resto da Área Danni's. Entram uma vez e ficam conectados. Trocar a senha desconecta todo mundo.</p>
@@ -153,7 +155,7 @@
 
   function desenhaAbas(){
     const evs = Object.entries(listas.eventos).sort((a, b) => String(b[1].criado || "~").localeCompare(String(a[1].criado || "~")));
-    $("#embAbas").innerHTML = Object.entries(MODOS).map(([k, m]) => `<button type="button" role="tab" data-m="${k}" aria-selected="${k === modo}">${m.aba}</button>`).join("")
+    $("#embAbas").innerHTML = Object.entries(MODOS).filter(([k]) => info(k)).map(([k, m]) => `<button type="button" role="tab" data-m="${k}" aria-selected="${k === modo}">${m.aba}</button>`).join("")
       + evs.map(([id, e]) => `<button type="button" role="tab" data-m="ev:${esc(id)}" aria-selected="${"ev:" + id === modo}">📋 ${esc(e.nome)}</button>`).join("")
       + `<button type="button" class="nova" data-nova="1">+ Nova lista</button>`;
     const sel = $("#embAbas [aria-selected=true]"), A = $("#embAbas");   // rola só a fileira de abas, não a página
@@ -162,7 +164,7 @@
   function desenha(){
     garanteModo(); desenhaAbas();
     if (!info(modo)){ $("#embFotos").innerHTML = ""; $("#embDica").textContent = "Carregando…"; return; }   // lista criada antes: espera o servidor
-    if (!MOT) $("#embApaga").hidden = !info(modo).evento;
+    $("#embApaga").hidden = !(info(modo).evento || modo === "cinema");
     $("#embDica").innerHTML = info(modo).dica + (MOT ? " Pra pôr ou tirar alguém, toque em <b>✏️ Editar</b>." : "");
     if (!MOT){
       const tot = VANS.reduce((t, v) => t + qtd(v), 0), com = VANS.filter(v => qtd(v)).length;
@@ -195,13 +197,18 @@
     $("#embNova").hidden = true; trocaModo("ev:" + id);
     $("#embOk").textContent = `✅ Lista "${nome}" criada. Agora toque em ✏️ na van pra pôr os nomes e salvar.`;
   });
-  if (!MOT) $("#embApaga").onclick = async () => {
-    const id = evId(modo), e = listas.eventos[id]; if (!e) return;
-    if (!confirm(`Apagar a lista "${e.nome}" de todas as vans? Não dá pra desfazer.`)) return;
-    delete novosLocais[id];
-    try { const r = await api("admin_embarque_salvar", {senha: window.__dtSenha, modo: "evento", evento: {id}, apagarEvento: true}); listas = deServidor(r); }
-    catch(err){ delete listas.eventos[id]; }
-    trocaModo("semana"); $("#embOk").textContent = `Lista "${e.nome}" apagada.`;
+  const salva = req => MOT ? MOT.salvar(req) : api("admin_embarque_salvar", {senha: window.__dtSenha, ...req});
+  /* apagar lista que não usa mais (cinema ou lista avulsa) — Área Danni's e Área dos motoristas */
+  $("#embApaga").onclick = async () => {
+    const cine = modo === "cinema", id = evId(modo), e = cine ? {nome: MODOS.cinema.titulo} : listas.eventos[id]; if (!e) return;
+    if (!confirm(`Apagar a lista "${e.nome}" de todas as vans? Ela some daqui e não dá pra desfazer.`)) return;
+    const b = $("#embApaga"); b.disabled = true; b.textContent = "Apagando…"; $("#embOk").textContent = "";
+    try {
+      if (cine){ for (const tio of Object.keys(listas.cinema)) listas = deServidor(await salva({modo: "cinema", tio, lista: []})); }
+      else { delete novosLocais[id]; listas = deServidor(await salva({modo: "evento", evento: {id}, apagarEvento: true})); }
+      trocaModo("semana"); $("#embOk").textContent = `🗑️ Lista "${e.nome}" apagada.`;
+    } catch(err){ $("#embOk").textContent = "❌ " + (err.message || "Não consegui apagar. Confira a internet e tente de novo."); }
+    b.disabled = false; b.textContent = "🗑️ Apagar esta lista (não uso mais)";
   };
 
   /* ---------- editar ---------- */
@@ -276,7 +283,7 @@
     if (!n && !confirm(`Apagar a lista da van ${editando.nome}?`)) return;
     b.disabled = true; b.textContent = "Salvando…"; $("#embErr").textContent = "";
     try {
-      const r = MOT ? await MOT.salvar(req) : await api("admin_embarque_salvar", {senha: window.__dtSenha, ...req});
+      const r = await salva(req);
       if (evId(modo)) delete novosLocais[evId(modo)];
       listas = deServidor(r); desenha();
       $("#embEd").hidden = true;
