@@ -148,24 +148,36 @@
           : dow === 6 ? (diasComLista[diasComLista.length - 1] || 0) : (diasComLista[0] || 0);
   const sem = () => SEMANA ? Math.floor(pos / 5) : 0;
 
-  /* o que fica guardado neste celular */
-  const PREF = SEMANA ? `dt-emb-sem-${hash([dados.t, dados.k.map(a => a[0])])}-` : "";
-  const CHAVES = SEMANA ? [PREF + iso(segDa(0)), PREF + iso(segDa(1))] : ["dt-embarque-" + hash([dados.t, dados.e, dados.l.map(a => a[0])])];
-  const ests = CHAVES.map(k => { const e = ls.get(k, {p: {}, f: {}}); return Array.isArray(e) ? {p: {x: e}, f: {}} : e; });
-  if (SEMANA){                                                  // apaga as semanas que já passaram desta van
-    try { Object.keys(localStorage).filter(k => k.startsWith(PREF) && k.slice(PREF.length) < iso(segDa(0))).forEach(k => localStorage.removeItem(k)); } catch(e){}
-  }
-  { ests.forEach(e => { e.p = e.p || {}; e.f = e.f || {}; });
+  /* o que fica guardado neste celular: quem já foi pego e quem não vai, PELO NOME da criança.
+     Assim, mexer na lista (pôr, tirar ou mudar a ordem de alguém) não apaga o que já estava marcado. */
+  const norm = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const LISTA = SEMANA ? dados.k : dados.l, CH = [], conta = {};
+  LISTA.forEach((a, i) => { const n = norm(a[0]); conta[n] = (conta[n] || 0) + 1; CH[i] = conta[n] > 1 ? n + "#" + conta[n] : n; });   // nome repetido vira "nome#2"
+  const BASE = hash([dados.t, dados.e || ""]);                  // van + lista (Rota, FAM, Cinema, avulsa…)
+  const PREF = SEMANA ? `dt-emb3-sem-${BASE}-` : "";
+  const CHAVES = SEMANA ? [PREF + iso(segDa(0)), PREF + iso(segDa(1))] : ["dt-emb3-" + BASE];
+  /* traz o que estava marcado no jeito antigo (guardado pela posição na lista) */
+  const VELHAS = SEMANA ? [0, 1].map(w => `dt-emb-sem-${hash([dados.t, dados.k.map(a => a[0])])}-` + iso(segDa(w))) : ["dt-embarque-" + hash([dados.t, dados.e, dados.l.map(a => a[0])])];
+  const daVelha = e => { if (Array.isArray(e)) e = {p: {x: e}, f: {}};
+    const p = {}, f = {}; Object.entries(e.p || {}).forEach(([d, l]) => p[d] = (l || []).map(i => CH[i]).filter(Boolean));
+    Object.entries(e.f || {}).forEach(([i, d]) => { if (CH[i]) f[CH[i]] = d; }); return {p, f}; };
+  const ests = CHAVES.map((k, w) => {
+    let e = ls.get(k, null);
+    if (!e){ const v = ls.get(VELHAS[w], null); e = v ? daVelha(v) : {p: {}, f: {}}; if (v){ ls.set(k, e); try { localStorage.removeItem(VELHAS[w]); } catch(x){} } }
+    e.p = e.p || {}; e.f = e.f || {}; return e;
+  });
+  if (SEMANA){                                                  // apaga as semanas que já passaram (no domingo zera)
+    try { Object.keys(localStorage).forEach(k => { const m = k.match(/^dt-emb3?-sem-.+-(\d{4}-\d\d-\d\d)$/); if (m && m[1] < iso(segDa(0))) localStorage.removeItem(k); }); } catch(e){}
   }
   let est = ests[sem()];
   const salva = () => { ests[sem()] = est; ls.set(CHAVES[sem()], est); };
   const diaK = () => SEMANA ? DIAS[pos % 5][0] : "x";
-  const pegosDia = () => new Set(est.p[diaK()] || []);
-  const naoVai = i => (est.f[i] || []).includes(diaK());
+  const pegosDia = () => new Set(est.p[diaK()] || []);         // guarda nomes (CH[i])
+  const naoVai = i => (est.f[CH[i]] || []).includes(diaK());
   const listaBase = () => SEMANA ? (dados.d[diaK()] || []).map(i => ({i, a: dados.k[i]})) : dados.l.map((a, i) => ({i, a: [a[0], [a[1], a[2]].filter(Boolean).join(" · "), a[3]]}));
   /* ordem que o motorista arrumou segurando e arrastando. Fica neste celular e vale pra TODOS os dias e semanas
      (mudou na terça, muda em todos). Guardada pelo nome, então pôr ou tirar alguém da lista não bagunça a ordem. */
-  const nomeDe = i => { const a = SEMANA ? dados.k[i] : dados.l[i]; return a[0] + "|" + (a[1] || ""); };
+  const nomeDe = i => CH[i];
   function ordemPadrao(){
     const out = [], visto = new Set(), add = n => { if (!visto.has(n)){ visto.add(n); out.push(n); } };
     if (SEMANA) DIAS.forEach(([d]) => (dados.d[d] || []).forEach(i => add(nomeDe(i)))); else dados.l.forEach((a, i) => add(nomeDe(i)));
@@ -177,8 +189,12 @@
     lugares.forEach((k, j) => { G[k] = D[j]; });
     return G;
   }
-  const CH_ORDEM = "dt-emb-ord2-" + hash([dados.t, dados.e || ""]);
+  const CH_ORDEM = "dt-emb-ord3-" + BASE;
   let ordem = ls.get(CH_ORDEM, null);
+  if (!Array.isArray(ordem)){                  // ordem guardada antes como "nome|referência": passa a ser só pelo nome
+    const o2 = ls.get("dt-emb-ord2-" + BASE, null);
+    if (Array.isArray(o2)){ const c = {}; ordem = o2.map(x => { const n = norm(String(x).split("|")[0]); c[n] = (c[n] || 0) + 1; return c[n] > 1 ? n + "#" + c[n] : n; }); ls.set(CH_ORDEM, ordem); }
+  }
   if (!Array.isArray(ordem)){                  // traz a ordem do jeito antigo (separada por dia), se tiver
     const velho = ls.get("dt-emb-ordem-" + hash([dados.t, dados.e || "", SEMANA ? dados.k.map(a => a[0]) : dados.l.map(a => a[0])]), {});
     ordem = ordemPadrao(); let tinha = false;
@@ -193,7 +209,7 @@
 
   function desenha(){
     const lista = listaDia(), pegos = pegosDia();
-    const vao = lista.filter(x => !naoVai(x.i)), p = vao.filter(x => pegos.has(x.i)).length, nao = lista.length - vao.length;
+    const vao = lista.filter(x => !naoVai(x.i)), p = vao.filter(x => pegos.has(CH[x.i])).length, nao = lista.length - vao.length;
     $("#cont").textContent = `${p}/${vao.length}`;
     $("#contSub").textContent = nao ? `já pegos · ${nao} não ${nao > 1 ? "vão" : "vai"}` : "já pegos";
     $("#barra").style.width = vao.length ? (p / vao.length * 100) + "%" : "0";
@@ -207,7 +223,7 @@
     $("#lista").innerHTML = (!lista.length ? `<div class="vazio">Ninguém na lista deste dia.</div>` : "")
       + (p === vao.length && vao.length ? `<div class="pronto">🎉 Todos pegos!${SEMANA ? "" : " Bora pro cinema!"}</div>` : "")
       + lista.map((x, pos) => {
-        const [nome, ref, tel] = x.a, foi = pegos.has(x.i), nv = naoVai(x.i);
+        const [nome, ref, tel] = x.a, foi = pegos.has(CH[x.i]), nv = naoVai(x.i);
         return `<button type="button" class="aluno${nv ? " naovai" : foi ? " pegou" : ""}" data-i="${x.i}" aria-pressed="${foi}">
           <span class="num">${pos + 1}</span>
           <span class="txt"><span class="nome">${esc(nome)}</span><span class="esc">${esc(ref)}</span><span class="estado">${nv ? "✖ NÃO VAI" : foi ? "🔴 PEGOU ✔" : "🟢 FALTA PEGAR"}</span></span>
@@ -267,7 +283,7 @@
     const b = e.target.closest(".aluno"); if (!b) return;
     const i = +b.dataset.i;
     if (naoVai(i)){ marcaNaoVai(i); return; }                   // tocou num "não vai": desfaz (volta pro verde)
-    const s = new Set(est.p[diaK()] || []); s.has(i) ? s.delete(i) : s.add(i); est.p[diaK()] = [...s];
+    const s = new Set(est.p[diaK()] || []), n = CH[i]; s.has(n) ? s.delete(n) : s.add(n); est.p[diaK()] = [...s];
     salva(); desenha();
     if (navigator.vibrate) navigator.vibrate(30);
   });
@@ -275,9 +291,9 @@
   /* ---------- "Não vai" (dias da semana que está na tela) ---------- */
   /* "Não vai": um toque marca neste dia (fica vermelho e não conta como "falta pegar"); outro toque desfaz */
   function marcaNaoVai(i){
-    const dias = new Set(est.f[i] || []), d = diaK();
-    if (dias.has(d)) dias.delete(d); else { dias.add(d); est.p[d] = (est.p[d] || []).filter(x => x !== i); }
-    if (dias.size) est.f[i] = [...dias]; else delete est.f[i];
+    const n = CH[i], dias = new Set(est.f[n] || []), d = diaK();
+    if (dias.has(d)) dias.delete(d); else { dias.add(d); est.p[d] = (est.p[d] || []).filter(x => x !== n); }
+    if (dias.size) est.f[n] = [...dias]; else delete est.f[n];
     salva(); desenha();
     if (navigator.vibrate) navigator.vibrate(30);
   }

@@ -56,6 +56,7 @@
     <div class="emb-ed" id="embEd" hidden>
       <h4 id="embEdTit">Lista</h4>
       <div class="emb-dias" id="embDias"></div>
+      <div class="emb-imp" id="embImp" hidden></div>
       <label for="embTxt" class="emb-ajuda">Um nome por linha, <b>na ordem da rota</b>. Depois do traço vai a referência (escola, endereço, irmãos…). Telefone no fim é opcional.<br><i>Ex.: Adriel - na vó, perto da Silvana</i><br>Pra <b>tirar</b> alguém, apague a linha. Pra <b>pôr</b>, escreva numa linha nova.</label>
       <textarea id="embTxt" rows="12" spellcheck="false"></textarea>
       <div class="emb-ed-bts">
@@ -120,6 +121,9 @@
     .emb-dias button{font:800 13px var(--f-corpo);border-radius:999px;padding:7px 12px;border:1.5px solid var(--roxo);background:#fff;color:var(--roxo);cursor:pointer}
     .emb-dias button[aria-pressed="true"]{background:var(--roxo);color:#fff}
     .emb-dias small{font-weight:700;opacity:.75}
+    .emb-imp{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font:700 13px var(--f-corpo);color:var(--tinta-2)}
+    .emb-imp[hidden]{display:none}
+    .emb-imp button{font:800 13px var(--f-corpo);border-radius:999px;padding:7px 12px;border:1.5px solid #1fa855;background:#e9f8ef;color:#137a3c;cursor:pointer}
     .emb-ajuda{font-size:13px;color:var(--tinta-2);line-height:1.4}
     .emb-ed textarea{width:100%;font:16px/1.5 var(--f-corpo);padding:10px 12px;border:1.5px solid var(--linha);border-radius:12px;resize:vertical}
     .emb-ed-bts{display:flex;gap:8px;flex-wrap:wrap}
@@ -235,9 +239,29 @@
     $("#embEd").hidden = false; $("#embErr").textContent = ""; $("#embOk").textContent = "";
     $("#embEdTit").textContent = `${info(modo).aba} – van ${editando.nome}`;
     $("#embTxt").value = semanal() ? rascunho.seg : paraTexto(v.l);
-    desenhaDias();
+    desenhaDias(); desenhaImp();
     $("#embEd").scrollIntoView({behavior: "smooth", block: "start"}); $("#embTxt").focus({preventScroll: true});
   }
+  /* 📥 importar a lista de outro motorista (desta mesma lista: Rota, FAM, Cinema…). Junta sem repetir quem já está. */
+  const nomeN = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+  function desenhaImp(){
+    const outras = VANS.filter(v => v !== editando && doModo()[v.nome]);
+    $("#embImp").hidden = !outras.length;
+    $("#embImp").innerHTML = outras.length ? "📥 Importar de:" + outras.map(v => `<button type="button" data-imp="${VANS.indexOf(v)}">${esc(v.nome)}</button>`).join("") : "";
+  }
+  const junta = (txt, l) => { const tem = new Set(deTexto(txt).map(a => nomeN(a[0]))), novos = l.filter(a => !tem.has(nomeN(a[0])));
+    return {txt: [String(txt || "").trim(), paraTexto(novos)].filter(Boolean).join("\n"), n: novos.length}; };
+  $("#embImp").addEventListener("click", e => {
+    const b = e.target.closest("[data-imp]"); if (!b || !editando) return;
+    const de = VANS[+b.dataset.imp], v = doModo()[de.nome] || {}; let n = 0;
+    if (semanal()){
+      rascunho[edDia] = $("#embTxt").value;
+      DIAS.forEach(([d]) => { const j = junta(rascunho[d], (v.dias || {})[d] || []); rascunho[d] = j.txt; n += j.n; });
+      $("#embTxt").value = rascunho[edDia] || ""; desenhaDias();
+    } else { const j = junta($("#embTxt").value, v.l || []); $("#embTxt").value = j.txt; n = j.n; }
+    $("#embErr").textContent = "";
+    $("#embOk").textContent = n ? `📥 Veio a lista da van ${de.nome}${semanal() ? " (todos os dias)" : ""}, no fim de cada lista. Quem já estava não repetiu. Confira e toque em Salvar.` : `Todo mundo da van ${de.nome} já está nesta lista.`;
+  });
   $("#embTxt").addEventListener("input", () => { if (semanal()){ rascunho[edDia] = $("#embTxt").value; const b = $(`#embDias [data-d="${edDia}"] small`); if (b) b.textContent = deTexto(rascunho[edDia]).length || "–"; } });
   $("#embDias").addEventListener("click", e => { const b = e.target.closest("[data-d]"); if (!b) return; rascunho[edDia] = $("#embTxt").value; edDia = b.dataset.d; $("#embTxt").value = rascunho[edDia] || ""; desenhaDias(); });
   $("#embCopia").onclick = () => {
