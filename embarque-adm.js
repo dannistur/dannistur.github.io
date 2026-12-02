@@ -145,8 +145,9 @@
   function linkDe(van){
     const v = doModo()[van.nome], m = info(modo), suf = MOT ? "&m=1" : "";
     if (!v) return "";
-    const s = (listas.tokens || {})[(evId(modo) ? "ev:" + evId(modo) : modo) + "|" + van.nome];   // código da lista: as marcações aparecem em todos os celulares
-    const com = o => s ? Object.assign(o, {s}) : o;
+    /* md = qual lista é (pro ✕ da tela de embarque tirar a pessoa da lista de verdade).
+       Sem o código de sincronizar: cada celular marca só pra ele (a Danni's preferiu assim; pra passar, importa pro outro motorista). */
+    const com = o => Object.assign(o, {md: evId(modo) ? "ev:" + evId(modo) : modo});
     if (!m.semanal){
       if (!v.l || !v.l.length) return "";
       return base() + "#d=" + b64(com({t: van.nome, e: m.titulo, l: v.l.map(a => [a[0], a[1] || "", "", a[2] || ""])})) + suf;

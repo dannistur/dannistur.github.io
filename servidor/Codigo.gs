@@ -51,6 +51,8 @@ function doPost(e){
       case "emb_marcas":       return json_(embMarcas_(req));
       case "emb_marcar":       return json_(embMarcar_(req));
       case "convite":          return json_(conviteVer_(req));
+      case "admin_mensal":     admin_(req); return json_(mensLista_());
+      case "admin_mensal_marcar": admin_(req); return json_(mensMarca_(req));
       case "admin_convites":   admin_(req); return json_(convLista_());
       case "admin_convite_criar":    admin_(req); return json_(convCriar_(req));
       case "admin_convite_cancelar": admin_(req); return json_(convCancelar_(req));
@@ -853,6 +855,42 @@ function embMarcar_(req){
   } finally { lock.releaseLock(); }
 }
 
+/* ===================== mensalidades: quem já pagou cada mês =====================
+   Aba "Mensalidades" da planilha: uma linha por família e mês pago. Desmarcar apaga a linha. */
+const MENS_COLS = ["id_familia","responsavel","mes","mes_idx","valor","pago_em"];
+function mensAba_(){
+  const ss = planilha_(); let sh = ss.getSheetByName("Mensalidades");
+  if (!sh){ sh = ss.insertSheet("Mensalidades"); sh.getRange(1, 1, 1, MENS_COLS.length).setValues([MENS_COLS]).setFontWeight("bold").setBackground("#712473").setFontColor("#ffffff"); sh.setFrozenRows(1); }
+  return sh;
+}
+function mensLista_(){
+  const sh = mensAba_(), pagos = {};
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, MENS_COLS.length).getValues().forEach(l => {
+    const id = String(l[0]), m = String(Math.round(Number(l[3]))); if (!id || !(Number(m) > 24000)) return;
+    (pagos[id] = pagos[id] || {})[m] = l[5] instanceof Date ? Utilities.formatDate(l[5], FUSO, "yyyy-MM-dd") : String(l[5]).slice(0, 10);
+  });
+  return {ok:true, pagos};
+}
+function mensMarca_(req){
+  const id = String(req.id || "").replace(/[^\w-]/g, "").slice(0, 20), m = Math.round(Number(req.mes));
+  if (!id || !(m > 24000)) throw erro_("Família ou mês inválido.");
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = mensAba_(), n = sh.getLastRow() - 1;
+    const vals = n > 0 ? sh.getRange(2, 1, n, MENS_COLS.length).getValues() : [];
+    for (let i = vals.length - 1; i >= 0; i--) if (String(vals[i][0]) === id && Math.round(Number(vals[i][3])) === m) sh.deleteRow(i + 2);
+    if (req.pago){
+      const f = familiaPorId_(id);
+      sh.appendRow([id, f ? f.responsavel : "", nomeMesIdx_(m), m, f ? Number(f.mensalidade) || "" : "", hoje_()]);
+    }
+    return mensLista_();
+  } finally { lock.releaseLock(); }
+}
+function familiaPorId_(id){
+  const vals = aba_().getDataRange().getValues(); vals.shift();
+  const l = vals.find(x => String(x[0]) === String(id)); return l ? obj_(l) : null;
+}
+
 /* ===================== links do contrato (um código por cliente) =====================
    O formulário de renovação / contrato novo só aceita quem recebeu o link pessoal da Danni's no WhatsApp.
    Cada código vale pra um contrato; reenviar gera outro e cancela o antigo. */
@@ -915,6 +953,7 @@ function embLimpa_(lista){
     .map(a => [limpa_(a && a[0], 60), limpa_(a && a[1], 90), String((a && a[2]) || "").replace(/\D/g, "").slice(0, 13)]).filter(a => a[0]);
 }
 /* listas esporádicas (passeio, evento…): cada uma com nome e uma lista por van */
+const embNome_ = s => String(s == null ? "" : s).trim().toLowerCase().replace(/\s+/g, " ");
 function embSalvarEvento_(req){
   const ev = req.evento || {}, id = String(ev.id || "").replace(/[^a-z0-9]/gi, "").slice(0, 20);
   if (!id) throw erro_("Lista sem identificação.");
@@ -926,6 +965,10 @@ function embSalvarEvento_(req){
       const tk = embLe_("embarque_tokens"), props = PropertiesService.getScriptProperties();
       Object.keys(tk).filter(k => k.indexOf("ev:" + id + "|") === 0).forEach(k => { props.deleteProperty("em_" + tk[k] + "_x"); delete tk[k]; });
       setCfg_("embarque_tokens", JSON.stringify(tk));
+    }
+    else if (req.tirar != null){
+      const n = embNome_(req.tirar), tio = limpa_(req.tio, 40), x = v[id] && v[id].vans && v[id].vans[tio];
+      if (n && x){ x.l = (x.l || []).filter(a => embNome_(a[0]) !== n); if (!x.l.length) delete v[id].vans[tio]; else x.em = agora_(); }
     }
     else {
       const nome = limpa_(ev.nome, 60); if (!nome) throw erro_("Dê um nome pra lista.");
@@ -947,6 +990,16 @@ function embSalvar_(req){
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const v = embLe_(chave);
+    if (req.tirar != null){                                  // ✕ na tela de embarque: tira a pessoa da lista desta van (todos os dias)
+      const n = embNome_(req.tirar), x = v[tio];
+      if (n && x){
+        if (semana){ Object.keys(x.dias || {}).forEach(d => { x.dias[d] = (x.dias[d] || []).filter(a => embNome_(a[0]) !== n); if (!x.dias[d].length) delete x.dias[d]; });
+          if (!Object.keys(x.dias || {}).length) delete v[tio]; else x.em = agora_(); }
+        else { x.l = (x.l || []).filter(a => embNome_(a[0]) !== n); if (!x.l.length) delete v[tio]; else x.em = agora_(); }
+        setCfg_(chave, JSON.stringify(v));
+      }
+      return Object.assign({ok:true}, embTudo_());
+    }
     if (semana){
       const dias = {}; EMB_DIAS.forEach(d => { const l = embLimpa_(req.dias && req.dias[d]); if (l.length) dias[d] = l; });
       if (Object.keys(dias).length) v[tio] = {dias, em: agora_()}; else delete v[tio];

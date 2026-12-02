@@ -78,6 +78,33 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 .cine-adm summary{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none;flex-wrap:wrap}
 .cine-adm summary::-webkit-details-marker{display:none}
 .cine-adm summary span{font-weight:700;color:var(--tinta-2);font-size:14px}
+.mens{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.mens-mes{display:flex;align-items:center;justify-content:center;gap:14px}
+.mens-mes b{font:800 19px var(--f-corpo);min-width:170px;text-align:center;text-transform:capitalize}
+.mens-mes button{width:42px;height:42px;border-radius:50%;border:0;background:var(--roxo-claro);color:var(--roxo);font:900 22px var(--f-corpo);cursor:pointer}
+.mens-mes button:disabled{opacity:.3;cursor:default}
+.mens-tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mens-tot div{border-radius:14px;padding:10px;background:#f6f1f7;text-align:center}
+.mens-tot span{display:block;font-size:12.5px;color:var(--tinta-2);font-weight:700}
+.mens-tot b{font:800 15px var(--f-corpo);white-space:nowrap}
+.mens-tot .ok{background:#e9f8ef}.mens-tot .ok b{color:#137a3c}
+.mens-tot .falta{background:#fdecec}.mens-tot .falta b{color:#c22}
+.mens-res{font-size:14px;border-radius:14px;padding:10px 12px;background:#fff8e1;line-height:1.45}
+.mens-res:empty{display:none}
+.mens-fil{display:flex;gap:6px;flex-wrap:wrap}
+.mens-fil button{font:800 13.5px var(--f-corpo);border-radius:999px;padding:7px 14px;border:1.5px solid var(--linha);background:#fff;cursor:pointer}
+.mens-fil button[aria-selected=true]{background:var(--roxo);border-color:var(--roxo);color:#fff}
+#mensBusca{font:16px var(--f-corpo);padding:10px 12px;border:1.5px solid var(--linha);border-radius:12px;width:100%;min-width:0}
+.mens-lista{display:grid;gap:6px}
+.mens-it{display:flex;align-items:center;gap:8px;border:1px solid var(--linha);border-radius:14px;padding:9px 10px;background:#fff}
+.mens-it.pago{background:#f3faf5;border-color:#bfe8cd}
+.mens-it .q{flex:1;min-width:0}
+.mens-it .q b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mens-it .q small{display:block;color:var(--tinta-2);font-size:12.5px}
+.mens-it .atr{color:#c22;font-weight:800}
+.mens-it .zap{flex:none;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:#e9f8ef;text-decoration:none;font-size:17px}
+.mens-it .bt{flex:none;font:800 13.5px var(--f-corpo);border-radius:999px;padding:9px 12px;border:1.5px solid #1fa855;background:#fff;color:#137a3c;cursor:pointer;white-space:nowrap}
+.mens-it.pago .bt{background:#1fa855;color:#fff}
 .cine-bts{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .cine-van{display:grid;gap:6px}
 .cine-van h4{margin:6px 0 0;font-family:var(--f-display);font-size:18px;color:var(--roxo)}
@@ -285,6 +312,17 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
         <div class="lemb-lista" id="lembLog"></div>
       </div>
     </details>
+    <details class="card cine-adm mens" id="mensal">
+      <summary><h3>💰 Mensalidades</h3><span id="mensResumo">carregando…</span></summary>
+      <p class="dica" style="margin:0">Chegou o comprovante? Toque em <b>Marcar pago</b>. Use só se quiser: o resto do app funciona igual sem isso.</p>
+      <div class="mens-mes"><button type="button" id="mensAntes" aria-label="Mês anterior">‹</button><b id="mensMes"></b><button type="button" id="mensDepois" aria-label="Próximo mês">›</button></div>
+      <div class="mens-tot" id="mensTot"></div>
+      <div class="mens-res" id="mensRes"></div>
+      <div class="mens-fil" id="mensFil" role="tablist"></div>
+      <input type="search" id="mensBusca" placeholder="Procurar pelo nome" autocomplete="off">
+      <div class="mens-lista" id="mensLista"></div>
+      <p class="ok-msg" id="mensMsg" role="status"></p>
+    </details>
     <div class="card minha-ass" id="minhaAss">
       <h3>✍️ Minha assinatura (Danni's Tur)</h3>
       <div id="assSalva" hidden>
@@ -425,7 +463,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 
   async function carregar(){
     $("#painelMsg").textContent = "Carregando…";
-    try{ const r = await api("admin_lista", {senha}); familias = r.familias.reverse(); minhaAssinatura = r.assinaturaDannis || ""; window.__dtMinhaAssinatura = minhaAssinatura; window.__dtSenha = senha; window.dispatchEvent(new CustomEvent("dt-lista", {detail: r})); custosVans = normalizaCustos(r.custosVans); mostraMinhaAss(); $("#painelMsg").textContent = ""; desenha(); resumoVans(); if (!$("#vans").hidden){ desenhaCustos(); desenhaVans(); } abrePeloLink(); carregaCinema(); carregaLembrete(); }
+    try{ const r = await api("admin_lista", {senha}); familias = r.familias.reverse(); minhaAssinatura = r.assinaturaDannis || ""; window.__dtMinhaAssinatura = minhaAssinatura; window.__dtSenha = senha; window.dispatchEvent(new CustomEvent("dt-lista", {detail: r})); custosVans = normalizaCustos(r.custosVans); mostraMinhaAss(); $("#painelMsg").textContent = ""; desenha(); resumoVans(); if (!$("#vans").hidden){ desenhaCustos(); desenhaVans(); } abrePeloLink(); carregaCinema(); carregaLembrete(); carregaMensal(); }
     catch(e){ if (e.codigo==="senha"){ sair(); } else $("#painelMsg").textContent = "Não consegui carregar. Toque em Atualizar."; }
   }
   /* ---------- vans: alunos por motorista + resultado de cada van ---------- */
@@ -697,6 +735,66 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
         return `<div class="${ruim ? "ruim" : bom ? "bom" : ""}"><span><b>${esc(l.responsavel)}</b><br><small>${esc(l.alunos)}${l.erro ? " · " + esc(l.erro) : ""}</small></span><small>${esc(foneBonito(l.celular))}<br>${esc(ST_LEMB[l.status] || l.status)}</small></div>`; }).join("");
     }
   }
+  /* ---------- mensalidades: quem já pagou cada mês ---------- */
+  const ST_PARCELA = ["liberado","assinado_online","vai_entregar_impresso","recebido"];
+  let mensPagos = null, mensMes = null, mensFil = "falta";
+  const mesesDe = f => { const v = f.valores || {}, ini = Math.round(num(v.ini)), n = Math.round(num(v.parcelas));
+    return num(v.mensalidade) > 0 && n > 0 && ini > 24000 ? {ini, fim: ini + n - 1, valor: num(v.mensalidade)} : null; };
+  const comParcela = m => familias.filter(f => { if (!ST_PARCELA.includes(f.status)) return false; const x = mesesDe(f); return x && m >= x.ini && m <= x.fim; });
+  const mesHoje = () => { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); };
+  function faixaMeses(){ const l = familias.filter(f => ST_PARCELA.includes(f.status)).map(mesesDe).filter(Boolean);
+    return l.length ? {min: Math.min(...l.map(x => x.ini)), max: Math.max(...l.map(x => x.fim))} : null; }
+  const pagoEm = (f, m) => ((mensPagos || {})[f.id] || {})[m] || "";
+  const atrasado = m => m < mesHoje() || (m === mesHoje() && new Date().getDate() > 10);
+  function desenhaMensal(){
+    const fx = faixaMeses();
+    if (!fx){ $("#mensResumo").textContent = "nenhum contrato com valor ainda"; $("#mensMes").textContent = ""; $("#mensTot").innerHTML = ""; $("#mensRes").innerHTML = ""; $("#mensFil").innerHTML = ""; $("#mensLista").innerHTML = ""; $("#mensBusca").hidden = true; return; }
+    if (mensMes == null) mensMes = Math.min(Math.max(mesHoje(), fx.min), fx.max);
+    const m = mensMes, l = comParcela(m), pagos = l.filter(f => pagoEm(f, m)), falta = l.filter(f => !pagoEm(f, m));
+    const soma = a => a.reduce((t, f) => t + mesesDe(f).valor, 0), R = v => "R$ " + (brl(v) || "0,00");
+    $("#mensMes").textContent = nomeMes(m).replace(" de ", "/");
+    $("#mensAntes").disabled = m <= fx.min; $("#mensDepois").disabled = m >= fx.max;
+    const atr = atrasado(m) && falta.length;
+    $("#mensResumo").textContent = l.length ? `${nomeMes(mesHoje()) === nomeMes(m) ? "Este mês" : nomeMes(m).split(" ")[0]}: ${pagos.length} de ${l.length} pagaram${atr ? ` · ${falta.length} atrasad${falta.length > 1 ? "os" : "o"}` : ""}` : "sem parcela neste mês";
+    $("#mensTot").innerHTML = `<div class="ok"><span>Recebido</span><b>${R(soma(pagos))}</b></div><div class="falta"><span>${atr ? "Atrasado" : "Falta"}</span><b>${R(soma(falta))}</b></div><div><span>Total do mês</span><b>${R(soma(l))}</b></div>`;
+    // resultado do mês: o que entrou de verdade − custos das vans (de Vans e resultados)
+    const cols = colunas(), custos = cols.reduce((t, c) => t + Object.values(custoDe(c.k)).reduce((a, v) => a + v, 0), 0);
+    const notas = custosVans.empresas.reduce((t, e) => t + (+e.nota || 0), 0), res = custosVans.reserva.incluir ? calcReserva().porMes * cols.length : 0;
+    const lucro = soma(pagos) + notas - custos - res;
+    $("#mensRes").innerHTML = !custos ? `📊 Pra ver o lucro do mês, coloque os custos em <b>Vans e resultados</b>.`
+      : `📊 <b>Resultado do mês</b> (com o que já entrou): recebido ${R(soma(pagos))}${notas ? ` + empresas ${R(notas)}` : ""} − custos ${R(custos)}${res ? ` − reserva da troca ${R(res)}` : ""} = <b style="color:${lucro >= 0 ? "#137a3c" : "#c22"}">${lucro < 0 ? "−" : ""}${R(Math.abs(lucro))}</b>${falta.length ? `<br><small>Quando todos pagarem: ${(() => { const t = soma(l) + notas - custos - res; return (t < 0 ? "−" : "") + R(Math.abs(t)); })()}</small>` : ""}`;
+    $("#mensFil").innerHTML = [["falta", atrasado(m) ? `Atrasados ${falta.length}` : `Faltam ${falta.length}`], ["pago", `Pagos ${pagos.length}`], ["todos", `Todos ${l.length}`]]
+      .map(([k, t]) => `<button type="button" role="tab" data-mf="${k}" aria-selected="${mensFil === k}">${t}</button>`).join("");
+    $("#mensBusca").hidden = l.length < 8;
+    const q = $("#mensBusca").value.trim().toLowerCase();
+    const mostra = (mensFil === "falta" ? falta : mensFil === "pago" ? pagos : l)
+      .filter(f => !q || f.responsavel.toLowerCase().includes(q) || f.alunos.some(a => a.nome.toLowerCase().includes(q)))
+      .sort((a, b) => a.responsavel.localeCompare(b.responsavel, "pt-BR"));
+    $("#mensLista").innerHTML = mostra.length ? mostra.map(f => { const p = pagoEm(f, m), v = mesesDe(f);
+      return `<div class="mens-it${p ? " pago" : ""}"><span class="q"><b>${esc(f.responsavel)}</b><small>${esc(f.alunos.map(a => a.nome.split(" ")[0]).join(", "))} · ${R(v.valor)}${p ? ` · pago ${fmtData(p).slice(0, 5)}` : atrasado(m) ? ` · <span class="atr">atrasado</span>` : ""}</small></span>
+        <a class="zap" href="https://wa.me/${(d => d.length <= 11 ? "55" + d : d)(String(f.celular || "").replace(/\D/g, ""))}" target="_blank" rel="noopener" title="Abrir a conversa no WhatsApp" aria-label="WhatsApp de ${esc(f.responsavel)}">💬</a>
+        <button type="button" class="bt" data-mp="${esc(f.id)}">${p ? "✅ Pago" : "Marcar pago"}</button></div>`; }).join("")
+      : `<p class="dica" style="margin:0;text-align:center">${mensFil === "falta" ? (l.length ? "🎉 Todo mundo pagou este mês!" : "Ninguém tem parcela neste mês.") : "Ninguém aqui."}</p>`;
+  }
+  $("#mensAntes").onclick = () => { mensMes--; desenhaMensal(); };
+  $("#mensDepois").onclick = () => { mensMes++; desenhaMensal(); };
+  $("#mensBusca").addEventListener("input", desenhaMensal);
+  $("#mensFil").addEventListener("click", e => { const b = e.target.closest("[data-mf]"); if (b){ mensFil = b.dataset.mf; desenhaMensal(); } });
+  $("#mensLista").addEventListener("click", async e => {
+    const b = e.target.closest("[data-mp]"); if (!b || b.disabled) return;
+    const id = b.dataset.mp, m = mensMes, f = familias.find(x => String(x.id) === id); if (!f) return;
+    const pago = !pagoEm(f, m), antes = JSON.stringify(mensPagos || {});
+    mensPagos = mensPagos || {}; mensPagos[id] = mensPagos[id] || {};
+    if (pago) mensPagos[id][m] = hojeISO(); else delete mensPagos[id][m];
+    desenhaMensal(); $("#mensMsg").textContent = "";
+    try { const r = await api("admin_mensal_marcar", {senha, id, mes: m, pago}); mensPagos = r.pagos || {}; desenhaMensal(); }
+    catch(err){ mensPagos = JSON.parse(antes); desenhaMensal(); $("#mensMsg").textContent = "Não salvou: " + (err.message || "confira a internet"); }
+  });
+  async function carregaMensal(){
+    try { const r = await api("admin_mensal", {senha}); mensPagos = r.pagos || {}; desenhaMensal(); }
+    catch(e){ $("#mensResumo").textContent = "não consegui carregar"; }
+  }
+
   async function carregaLembrete(){
     try { lemb = await api("admin_lembrete", {senha}); desenhaLembrete(); }
     catch(e){ $("#lembResumo").textContent = "não consegui carregar"; }

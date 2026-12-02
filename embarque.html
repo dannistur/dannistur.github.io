@@ -77,6 +77,14 @@
   .falta{display:inline-flex;align-items:center;height:36px;padding:0 12px;border-radius:999px;background:#fff;color:#5b4d5e;font:800 13px Figtree,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
   main.c2 .falta,main.c3 .falta{height:26px;padding:0 8px;font-size:10.5px}
   .aluno.naovai .falta{background:#fff;color:var(--verm)}
+  .tira{position:absolute;right:8px;bottom:8px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.88);color:#5b4d5e;font:900 15px Figtree,system-ui,sans-serif;cursor:pointer}
+  main.c2 .tira,main.c3 .tira{width:26px;height:26px;font-size:13px;right:6px;bottom:6px}
+  main.c3 .aluno{padding-bottom:38px}
+  main:not(.c2):not(.c3) .tira{top:6px;bottom:auto;right:6px;width:26px;height:26px;font-size:13px}
+  main:not(.c2):not(.c3) .acoes-a{margin-right:22px}
+  .desfaz{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:12px;max-width:calc(100% - 24px);padding:10px 10px 10px 16px;border-radius:16px;background:#2a1830;color:#fff;font:700 15px Figtree,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+  .desfaz[hidden],.desfaz button[hidden]{display:none}
+  .desfaz button{flex:none;border:0;border-radius:999px;padding:9px 14px;background:#ffd23f;color:#2a1830;font:900 14px Figtree,system-ui,sans-serif;cursor:pointer}
   .dia-atual .prox{display:block;font:800 11px Figtree,system-ui,sans-serif;color:#ffd23f;letter-spacing:.06em;text-transform:uppercase}
   .sinc{margin-top:6px;font:700 12.5px Figtree,system-ui,sans-serif;opacity:.85;text-align:center}
   .sinc.off{opacity:1;color:#ffd23f}
@@ -99,6 +107,7 @@
   <div class="sinc" id="sinc" hidden></div>
 </header>
 <main id="lista"></main>
+<div class="desfaz" id="desfaz" hidden role="status"><span id="desfazTxt"></span><button type="button" id="desfazBt">Desfazer</button></div>
 <div class="dica-arrastar" id="dicaArrastar" hidden>Arraste pro lugar certo e solte ✋</div>
 <footer>
   <button type="button" id="recomecar">↺ Recomeçar</button>
@@ -157,6 +166,11 @@
   const LISTA = SEMANA ? dados.k : dados.l, CH = [], conta = {};
   LISTA.forEach((a, i) => { const n = norm(a[0]); conta[n] = (conta[n] || 0) + 1; CH[i] = conta[n] > 1 ? n + "#" + conta[n] : n; });   // nome repetido vira "nome#2"
   const BASE = hash([dados.t, dados.e || ""]);                  // van + lista (Rota, FAM, Cinema, avulsa…)
+  const CH_TIR = "dt-emb3-tirados-" + BASE;
+  const tirados = new Set(ls.get(CH_TIR, []).filter(n => CH.includes(n)));   // quem já não está mais no link some daqui
+  ls.set(CH_TIR, [...tirados]);
+  const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } };
+  const ssGet = k => { try { return sessionStorage.getItem(k) || ""; } catch(e){ return ""; } };
   const PREF = SEMANA ? `dt-emb3-sem-${BASE}-` : "";
   const CHAVES = SEMANA ? [PREF + iso(segDa(0)), PREF + iso(segDa(1))] : ["dt-emb3-" + BASE];
   /* traz o que estava marcado no jeito antigo (guardado pela posição na lista) */
@@ -179,7 +193,8 @@
      O link traz o código da lista (s). Cada toque vai pro servidor e, a cada poucos segundos, a tela busca o que
      os outros marcaram. Sem internet, os toques ficam guardados numa fila e sobem quando o sinal voltar. */
   const API = "https://script.google.com/macros/s/AKfycbyHx9esXdbXC2xlKoavjhv3neJMw7M59cO9pm-rglWzvLLa5tPJrIEy3n4SOAsYFNuvIw/exec";
-  let SINC = typeof dados.s === "string" && /^[a-f0-9]{16,20}$/.test(dados.s);
+  const SINC_LIGADO = false;                      // a Danni's preferiu cada celular marcar só pra ele (pra passar a lista, importa pro outro motorista)
+  let SINC = SINC_LIGADO && typeof dados.s === "string" && /^[a-f0-9]{16,20}$/.test(dados.s);
   const SEMS = SEMANA ? [iso(segDa(0)), iso(segDa(1))] : ["x"];
   const CH_FILA = "dt-emb3-fila-" + BASE;
   let fila = SINC ? ls.get(CH_FILA, []).filter(o => o && SEMS.includes(o.w)) : [];
@@ -263,7 +278,8 @@
   const diaK = () => SEMANA ? DIAS[pos % 5][0] : "x";
   const pegosDia = () => new Set(est.p[diaK()] || []);         // guarda nomes (CH[i])
   const naoVai = i => (est.f[CH[i]] || []).includes(diaK());
-  const listaBase = () => SEMANA ? (dados.d[diaK()] || []).map(i => ({i, a: dados.k[i]})) : dados.l.map((a, i) => ({i, a: [a[0], [a[1], a[2]].filter(Boolean).join(" · "), a[3]]}));
+  const listaBase = () => (SEMANA ? (dados.d[diaK()] || []).map(i => ({i, a: dados.k[i]})) : dados.l.map((a, i) => ({i, a: [a[0], [a[1], a[2]].filter(Boolean).join(" · "), a[3]]})))
+    .filter(x => !tirados.has(CH[x.i]));
   /* ordem que o motorista arrumou segurando e arrastando. Fica neste celular e vale pra TODOS os dias e semanas
      (mudou na terça, muda em todos). Guardada pelo nome, então pôr ou tirar alguém da lista não bagunça a ordem. */
   const nomeDe = i => CH[i];
@@ -317,6 +333,7 @@
           <span class="num">${pos + 1}</span>
           <span class="txt"><span class="nome">${esc(nome)}</span><span class="esc">${esc(ref)}</span><span class="estado">${nv ? "✖ NÃO VAI" : foi ? "🔴 PEGOU ✔" : "🟢 FALTA PEGAR"}</span></span>
           <span class="acoes-a"><span class="falta" role="button" tabindex="0" data-f="${x.i}" aria-label="${nv ? `Desfazer: ${esc(nome)} vai sim` : `Marcar que ${esc(nome)} não vai`}">${nv ? "Desfazer" : "Não vai"}</span>${tel ? `<a class="tel" href="tel:+55${esc(tel)}" title="Ligar pro responsável" aria-label="Ligar pro responsável de ${esc(nome)}">📞</a>` : ""}</span>
+          <span class="tira" role="button" tabindex="0" data-x="${x.i}" title="Tirar da lista" aria-label="Tirar ${esc(nome)} da lista">✕</span>
         </button>`;
       }).join("");
   }
@@ -369,6 +386,7 @@
     if (ignoraClique){ e.preventDefault(); return; }
     if (e.target.closest(".tel")) return;                       // o 📞 só liga, não muda a cor
     const f = e.target.closest("[data-f]"); if (f){ e.preventDefault(); marcaNaoVai(+f.dataset.f); return; }
+    const x = e.target.closest("[data-x]"); if (x){ e.preventDefault(); tira(+x.dataset.x); return; }
     const b = e.target.closest(".aluno"); if (!b) return;
     const i = +b.dataset.i;
     if (naoVai(i)){ marcaNaoVai(i); return; }                   // tocou num "não vai": desfaz (volta pro verde)
@@ -376,6 +394,39 @@
     salva(); desenha(); marcaSinc(tinha ? "p-" : "p+", diaK(), n);
     if (navigator.vibrate) navigator.vibrate(30);
   });
+
+  /* ---------- ✕ tirar da lista ----------
+     Some na hora e aparece "Desfazer" por alguns segundos. Depois disso, se o celular entrou pela Área dos motoristas
+     (ou é a Danni's), tira a pessoa da lista no servidor também, em todos os dias. Senão, fica tirada só neste celular. */
+  let tiraPend = null;
+  function tira(i){
+    if (tiraPend) confirmaTira();
+    const n = CH[i], nome = LISTA[i][0];
+    tirados.add(n); ls.set(CH_TIR, [...tirados]); desenha();
+    if (navigator.vibrate) navigator.vibrate(30);
+    tiraPend = {n, nome, t: setTimeout(confirmaTira, 6000)};
+    $("#desfaz").hidden = false;
+    $("#desfazTxt").textContent = `${nome} saiu da lista${SEMANA ? " (todos os dias)" : ""}`;
+  }
+  $("#desfazBt").onclick = () => {
+    if (!tiraPend) return; clearTimeout(tiraPend.t);
+    tirados.delete(tiraPend.n); ls.set(CH_TIR, [...tirados]); tiraPend = null; $("#desfaz").hidden = true; desenha();
+  };
+  async function confirmaTira(){
+    if (!tiraPend) return; const {nome, t} = tiraPend; clearTimeout(t); tiraPend = null; $("#desfaz").hidden = true;
+    const md = typeof dados.md === "string" ? dados.md : "", ev = md.startsWith("ev:") ? md.slice(3) : "";
+    if (!md) return;
+    const mot = /[#&]m=1\b/.test(location.hash) && lsGet("dt-mot-senha"), adm = !mot && (ssGet("dt-senha") || lsGet("dt-senha-lembrar"));
+    if (!mot && !adm) return;
+    const req = Object.assign({acao: mot ? "mot_salvar" : "admin_embarque_salvar", senha: mot || adm, tio: dados.t, tirar: nome},
+      ev ? {modo: "evento", evento: {id: ev}} : {modo: md});
+    try {
+      const r = await (await fetch(API, {method: "POST", body: JSON.stringify(req)})).json();
+      if (!r.ok) throw new Error(r.erro);
+      try { if (mot) localStorage.removeItem("dt-mot-cache"); } catch(e){}   // a Área dos motoristas busca a lista nova
+    } catch(e){ $("#desfaz").hidden = false; $("#desfazTxt").textContent = `Sem internet: ${nome} saiu só deste celular.`; $("#desfazBt").hidden = true; setTimeout(() => { $("#desfaz").hidden = true; $("#desfazBt").hidden = false; }, 4000); }
+  }
+  window.addEventListener("pagehide", () => { if (tiraPend) confirmaTira(); });
 
   /* ---------- "Não vai" (dias da semana que está na tela) ---------- */
   /* "Não vai": um toque marca neste dia (fica vermelho e não conta como "falta pegar"); outro toque desfaz */
