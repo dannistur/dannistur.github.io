@@ -215,7 +215,7 @@
     $("#novo").textContent = TX.outro;
   }
 
-  /* ---------- link pessoal: só preenche quem recebeu o link (com código) da Danni's no WhatsApp ---------- */
+  /* ---------- link pessoal (opcional): se a Danni's mandou um link com código, já vem com nome e celular ---------- */
   const COD = (new URLSearchParams(location.search).get("c") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
   const pedeLink = () => zapLink(ZAP_DANNIS, `Oi! Quero o link pra ${NOVO ? "fazer o contrato da van" : "renovar a vaga da van"} 2027.`);
   function semLink(tit, txt, {zap = true, ver = false, recarrega = false} = {}){
@@ -226,7 +226,7 @@
   }
   async function confereLink(){
     if (!API) return;
-    if (!COD){ semLink("Peça o seu link no WhatsApp", `O contrato 2027 da Danni's Tur agora é feito por um <b>link só seu</b>, que a gente manda no WhatsApp. É rapidinho: toque no botão abaixo e peça o seu.`, {ver: true}); return; }
+    if (!COD) return;                                            // formulário aberto pra todo mundo (como era antes)
     $("#formCard").hidden = true; $("#semLink").hidden = false; $("#slZap").hidden = true;
     let r;
     try { r = await api("convite", {c: COD}); }

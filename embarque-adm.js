@@ -35,9 +35,17 @@
     if (m === "cinema" && !temCinema()) return null;
     if (MODOS[m]) return MODOS[m];
     const e = listas.eventos[evId(m)];
-    return e ? {aba: "📋 " + e.nome, titulo: e.nome, semanal: false, evento: true,
-                dica: `Lista <b>${esc(e.nome)}</b>. Toque em <b>✏️</b> na van pra montar a lista dela; depois é só tocar na foto pra abrir.`} : null;
+    if (!e) return null;
+    const sem = e.tipo === "semana" || e.tipo === "mes";
+    const quando = e.tipo === "semana" ? "Vale <b>toda semana</b>, de segunda a sexta: cada dia tem a sua lista e as marcações zeram no domingo."
+      : e.tipo === "mes" ? `Vale <b>só em ${esc(mesNome(e.ate))}</b>, de segunda a sexta. Some sozinha quando o mês acabar.` : "Lista de <b>um dia só</b>.";
+    return {aba: icone(e) + " " + e.nome, titulo: e.nome, semanal: sem, evento: true,
+            dica: `Lista <b>${esc(e.nome)}</b>. ${quando} Toque em <b>✏️</b> na van pra montar a lista dela; depois é só tocar na foto pra abrir.`};
   }
+  const icone = e => e.tipo === "semana" ? "🔁" : e.tipo === "mes" ? "🗓️" : "📋";
+  const MESES_N = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  const mesNome = ym => { const [a, m] = String(ym || "").split("-").map(Number); return m ? MESES_N[m - 1] : "este mês"; };
+  const mesAgora = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
   let carregado = false;
   const garanteModo = () => { if (carregado && !info(modo)) modo = "semana"; };
 
@@ -49,6 +57,11 @@
     <div class="emb-abas" role="tablist" id="embAbas"></div>
     <form class="emb-nova" id="embNova" hidden>
       <input type="text" id="embNovaNome" maxlength="60" placeholder="Nome da lista (ex.: Passeio do zoológico 05/12)" autocomplete="off">
+      <div class="emb-tipo" role="radiogroup" aria-label="Quando vale">
+        <label><input type="radio" name="embTipo" value="dia" checked> 📋 Um dia só</label>
+        <label><input type="radio" name="embTipo" value="semana"> 🔁 Toda semana</label>
+        <label><input type="radio" name="embTipo" value="mes"> 🗓️ Só este mês</label>
+      </div>
       <button class="btn btn-pri" type="submit">Criar</button><button class="btn btn-link" type="button" id="embNovaX">Cancelar</button>
     </form>
     <p class="dica" id="embDica" style="margin:0"></p>
@@ -91,6 +104,10 @@
     .emb-abas button{flex:none;font:800 14px/1.15 var(--f-corpo);border:0;border-radius:11px;padding:10px 12px;background:transparent;color:var(--roxo);cursor:pointer;white-space:nowrap}
     .emb-abas .nova{border:1.5px dashed var(--roxo);background:#fff}
     .emb-nova{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .emb-tipo{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}
+    .emb-tipo label{display:flex;align-items:center;gap:6px;font:700 14px var(--f-corpo);border:1.5px solid var(--linha);border-radius:999px;padding:7px 12px;cursor:pointer;background:#fff}
+    .emb-tipo label:has(input:checked){border-color:var(--roxo);background:var(--roxo-claro);color:var(--roxo)}
+    .emb-tipo input{accent-color:var(--roxo);margin:0}
     .emb-nova[hidden]{display:none}
     .emb-nova input{flex:1;min-width:200px;font:16px var(--f-corpo);padding:10px 12px;border:1.5px solid var(--roxo);border-radius:12px}
     .emb-apaga{justify-self:start;color:#b3261e}
@@ -163,7 +180,7 @@
   function desenhaAbas(){
     const evs = Object.entries(listas.eventos).sort((a, b) => String(b[1].criado || "~").localeCompare(String(a[1].criado || "~")));
     $("#embAbas").innerHTML = Object.entries(MODOS).filter(([k]) => info(k)).map(([k, m]) => `<button type="button" role="tab" data-m="${k}" aria-selected="${k === modo}">${m.aba}</button>`).join("")
-      + evs.map(([id, e]) => `<button type="button" role="tab" data-m="ev:${esc(id)}" aria-selected="${"ev:" + id === modo}">📋 ${esc(e.nome)}</button>`).join("")
+      + evs.map(([id, e]) => `<button type="button" role="tab" data-m="ev:${esc(id)}" aria-selected="${"ev:" + id === modo}">${icone(e)} ${esc(e.nome)}</button>`).join("")
       + `<button type="button" class="nova" data-nova="1">+ Nova lista</button>`;
     const sel = $("#embAbas [aria-selected=true]"), A = $("#embAbas");   // rola só a fileira de abas, não a página
     if (sel && (sel.offsetLeft < A.scrollLeft || sel.offsetLeft + sel.offsetWidth > A.scrollLeft + A.clientWidth)) A.scrollLeft = sel.offsetLeft - 8;
@@ -191,7 +208,7 @@
   const trocaModo = m => { modo = m; try { localStorage.setItem("dt-emb-modo", modo); } catch(e){} $("#embEd").hidden = true; editando = null; $("#embOk").textContent = ""; desenha(); };
   $("#embAbas").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.nova){ $("#embNova").hidden = false; $("#embNovaNome").value = ""; $("#embNovaNome").focus(); return; }
+    if (b.dataset.nova){ $("#embNova").hidden = false; $("#embNovaNome").value = ""; const t = document.querySelector("input[name=embTipo][value=dia]"); if (t) t.checked = true; $("#embNovaNome").focus(); return; }
     trocaModo(b.dataset.m);
   });
   $("#embNovaX").onclick = () => { $("#embNova").hidden = true; };
@@ -200,7 +217,8 @@
     const nome = $("#embNovaNome").value.trim().replace(/\s+/g, " ");
     if (!nome){ $("#embNovaNome").focus(); return; }
     const id = Date.now().toString(36);
-    novosLocais[id] = {nome, vans: {}, criado: new Date().toISOString()}; listas.eventos[id] = novosLocais[id];
+    const tipo = (document.querySelector("input[name=embTipo]:checked") || {}).value || "dia";
+    novosLocais[id] = {nome, tipo, ate: tipo === "mes" ? mesAgora() : undefined, vans: {}, criado: new Date().toISOString()}; listas.eventos[id] = novosLocais[id];
     $("#embNova").hidden = true; trocaModo("ev:" + id);
     $("#embOk").textContent = `✅ Lista "${nome}" criada. Agora toque em ✏️ na van pra pôr os nomes e salvar.`;
   });
@@ -308,9 +326,10 @@
     const b = $("#embSalvar"), txt = b.textContent;
     let req, n, avisoTroca = [];
     if (!semanal()){ const l = deTexto($("#embTxt").value); n = l.length;
-      req = evId(modo) ? {modo: "evento", evento: {id: evId(modo), nome: info(modo).titulo}, tio: editando.nome, lista: l} : {modo, tio: editando.nome, lista: l}; }
+      req = evId(modo) ? {modo: "evento", evento: {id: evId(modo), nome: info(modo).titulo, tipo: (listas.eventos[evId(modo)] || {}).tipo}, tio: editando.nome, lista: l} : {modo, tio: editando.nome, lista: l}; }
     else {
       rascunho[edDia] = $("#embTxt").value;
+      const evS = evId(modo) ? listas.eventos[evId(modo)] || {} : null;
       /* trocou o nome (ou a referência) de alguém num dia: troca também nos dias que não foram mexidos */
       const trocas = new Map();
       DIAS.forEach(([d]) => { if (rascunho[d] === original[d]) return;
@@ -323,7 +342,8 @@
         l.forEach(x => { const k = nomeN(x[0]), t = trocas.get(k); if (t){ x[0] = t.nome; if (x[1] === t.refVelha) x[1] = t.ref; m = true; usadas.add(k); } });
         if (m) rascunho[d] = paraTexto(l); });
       avisoTroca = [...usadas].map(k => trocas.get(k)).filter(t => nomeN(t.de) !== nomeN(t.nome)).map(t => `${t.de} → ${t.nome}`);
-      const dias = {}; DIAS.forEach(([d]) => dias[d] = deTexto(rascunho[d])); n = Object.values(dias).reduce((t, l) => t + l.length, 0); req = {modo, tio: editando.nome, dias}; }
+      const dias = {}; DIAS.forEach(([d]) => dias[d] = deTexto(rascunho[d])); n = Object.values(dias).reduce((t, l) => t + l.length, 0);
+      req = evS ? {modo: "evento", evento: {id: evId(modo), nome: evS.nome, tipo: evS.tipo, ate: evS.ate}, tio: editando.nome, dias} : {modo, tio: editando.nome, dias}; }
     if (!n && !confirm(`Apagar a lista da van ${editando.nome}?`)) return;
     b.disabled = true; b.textContent = "Salvando…"; $("#embErr").textContent = "";
     try {

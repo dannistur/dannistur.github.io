@@ -91,7 +91,7 @@ function cadastrar_(d){
   if (!d || !d.responsavel || !d.cpf || !Array.isArray(d.alunos) || !d.alunos.length) throw erro_("Dados incompletos");
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    const conv = convValido_(d.convite);                    // só preenche quem recebeu o link pessoal da Danni's
+    const conv = d.convite ? convValido_(d.convite) : null;  // formulário aberto; se veio por link pessoal, o link vira "usado"
     if (jaTem_(d.cpf)) throw erro_(MSG_JA_TEM, "ja_tem");
     const sh = aba_();
     const id = proximoId_(sh);
@@ -107,7 +107,7 @@ function cadastrar_(d){
       alunos_texto: alunos.map(a => `${a.nome} (${fmt_(a.nasc)}) – ${a.escola} – ${a.periodo} – ${a.trajeto}`).join("\n"),
       alunos_json: JSON.stringify(alunos), obs:limpa_(d.obs,500), data_cadastro: hoje_(),
       vans_json: JSON.stringify(d.alunos.slice(0,8).map(a => TIOS.indexOf(String(a.tio || "")) >= 0 ? String(a.tio) : "")),   // tio(a) que a família já sabe; o admin pode trocar
-      tipo: conv.c.t === "novo" ? "novo" : "renovacao",
+      tipo: (conv ? conv.c.t : d.tipo) === "novo" ? "novo" : "renovacao",
       assinatura: ass, assinado_em: ass ? agora_() : "", assinatura_info: ass ? "Assinado na tela pelo responsável · " + limpa_(d.aparelho, 160) : ""
     };
     // valor combinado no WhatsApp, digitado pela família: contrato já nasce completo e assinado
@@ -122,12 +122,12 @@ function cadastrar_(d){
       Object.assign(linha, registroAceite_(linha, d.aparelho));
     }
     sh.appendRow(COLS.map(c => linha[c] == null ? "" : linha[c]));
-    convUsa_(conv, id);
+    if (conv) convUsa_(conv, id);
     const comb = precoCombinado_(linha.cpf, alunos.map(a => a.nome), linha.responsavel);
     const avisoComb = !comb ? "" : (temValor && Math.abs(Number(linha.mensalidade) - comb.valor) < 0.01
       ? `💲 Preço combinado aplicado (${comb.nome})\n`
       : `⚠️ *Preço combinado de R$ ${brl_(comb.valor)}* (${comb.nome}), mas o contrato saiu com outro valor: ajuste no admin\n`);
-    avisaDono_(`${linha.tipo === "novo" ? "🆕 *Contrato novo 2027*" : "🚐 *Nova renovação 2027*"} (nº ${id})\n${linha.responsavel} – ${linha.celular}\n${temValor ? `💰 R$ ${brl_(linha.mensalidade)}/mês × ${linha.parcelas} = R$ ${brl_(linha.total)}\n` : "💰 Sem valor – colocar no admin\n"}${avisoComb}${alunos.map(a=>`• ${a.nome} – ${a.escola}`).join("\n")}\n🔑 Link enviado pra: ${conv.c.n}\n${linha.obs ? `📝 *Observação:* ${linha.obs}\n` : ""}\n${linha.aceite_em ? "✅ A família já aceitou o contrato no app." : "⏳ A família ainda não aceitou o contrato."}\n👉 Conferir o valor e tocar no botão verde pra mandar a via final no WhatsApp:\n${SITE}admin.html#f=${id}`);
+    avisaDono_(`${linha.tipo === "novo" ? "🆕 *Contrato novo 2027*" : "🚐 *Nova renovação 2027*"} (nº ${id})\n${linha.responsavel} – ${linha.celular}\n${temValor ? `💰 R$ ${brl_(linha.mensalidade)}/mês × ${linha.parcelas} = R$ ${brl_(linha.total)}\n` : "💰 Sem valor – colocar no admin\n"}${avisoComb}${alunos.map(a=>`• ${a.nome} – ${a.escola}`).join("\n")}\n${conv ? `🔑 Link enviado pra: ${conv.c.n}\n` : ""}${linha.obs ? `📝 *Observação:* ${linha.obs}\n` : ""}\n${linha.aceite_em ? "✅ A família já aceitou o contrato no app." : "⏳ A família ainda não aceitou o contrato."}\n👉 Conferir o valor e tocar no botão verde pra mandar a via final no WhatsApp:\n${SITE}admin.html#f=${id}`);
     return {ok:true, token, id, aceite: linha.aceite_em ? {em: linha.aceite_em, codigo: codigoIntegridade_(linha.aceite_hash)} : null};
   } finally { lock.releaseLock(); }
 }
@@ -778,7 +778,11 @@ function embVans_(){ return embLe_("embarque_vans"); }
 function embSemana_(){ return embLe_("embarque_semana"); }
 function embFam_(){ return embLe_("embarque_fam"); }
 const EMB_CHAVES = {cinema: "embarque_vans", semana: "embarque_semana", fam: "embarque_fam"};
-function embEventos_(){ return embLe_("embarque_eventos"); }
+function embEventos_(){                                   // lista "só este mês" some quando o mês acaba
+  const v = embLe_("embarque_eventos"), mes = Utilities.formatDate(new Date(), FUSO, "yyyy-MM");
+  Object.keys(v).forEach(id => { if (v[id] && v[id].tipo === "mes" && v[id].ate && v[id].ate < mes) delete v[id]; });
+  return v;
+}
 function embTudo_(){
   const t = {vans: embVans_(), semana: embSemana_(), fam: embFam_(), eventos: embEventos_()};
   t.tokens = embTokens_(t); return t;
@@ -968,15 +972,29 @@ function embSalvarEvento_(req){
     }
     else if (req.tirar != null){
       const n = embNome_(req.tirar), tio = limpa_(req.tio, 40), x = v[id] && v[id].vans && v[id].vans[tio];
-      if (n && x){ x.l = (x.l || []).filter(a => embNome_(a[0]) !== n); if (!x.l.length) delete v[id].vans[tio]; else x.em = agora_(); }
+      if (n && x){
+        if (x.dias){ Object.keys(x.dias).forEach(d => { x.dias[d] = (x.dias[d] || []).filter(a => embNome_(a[0]) !== n); if (!x.dias[d].length) delete x.dias[d]; });
+          if (!Object.keys(x.dias).length) delete v[id].vans[tio]; else x.em = agora_(); }
+        else { x.l = (x.l || []).filter(a => embNome_(a[0]) !== n); if (!x.l.length) delete v[id].vans[tio]; else x.em = agora_(); }
+      }
     }
     else {
       const nome = limpa_(ev.nome, 60); if (!nome) throw erro_("Dê um nome pra lista.");
       const tio = limpa_(req.tio, 40); if (!tio) throw erro_("Van sem nome.");
       const e = v[id] || {nome, vans: {}, criado: agora_()};
       e.nome = nome; e.vans = e.vans || {};
-      const l = embLimpa_(req.lista);
-      if (l.length) e.vans[tio] = {l, em: agora_()}; else delete e.vans[tio];
+      if (!e.tipo){                                           // tipo escolhido ao criar: dia (uma vez), semana (toda semana) ou mes (só este mês)
+        e.tipo = ["semana", "mes"].indexOf(ev.tipo) >= 0 ? ev.tipo : "dia";
+        if (e.tipo === "mes") e.ate = /^\d{4}-\d\d$/.test(String(ev.ate)) ? String(ev.ate) : Utilities.formatDate(new Date(), FUSO, "yyyy-MM");
+      }
+      if (e.tipo === "dia"){
+        const l = embLimpa_(req.lista);
+        if (l.length) e.vans[tio] = {l, em: agora_()}; else delete e.vans[tio];
+      } else {
+        const dias = {};
+        EMB_DIAS.forEach(d => { const l = embLimpa_((req.dias || {})[d]); if (l.length) dias[d] = l; });
+        if (Object.keys(dias).length) e.vans[tio] = {dias, em: agora_()}; else delete e.vans[tio];
+      }
       v[id] = e;
     }
     setCfg_("embarque_eventos", JSON.stringify(v));
