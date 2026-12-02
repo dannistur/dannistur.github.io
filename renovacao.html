@@ -289,7 +289,7 @@
   let nAluno = 0;
   const opcoes = [...ESCOLAS, {id:"outra", nome:"Outra escola"}].map(e=>`<option value="${e.id}">${e.nome}</option>`).join("");
   function atualizaOutra(c){ c.querySelector(".a-outra-wrap").hidden = c.querySelector(".a-escola").value!=="outra"; }
-  const TIOS_R = [{nome:"Tio Daniel", foto:"img/tio-daniel.jpg"}, {nome:"Tia Joyce", foto:"img/tia-joyce.jpg"}, {nome:"Tio Luiz", foto:"img/tio-luiz.jpg"}, {nome:"Tia Cintia", foto:"img/tia-cintia.jpg"}];
+  const TIOS_R = [{nome:"Tio Daniel", foto:"img/tio-daniel.jpg"}, {nome:"Tia Joyce", foto:"img/tia-joyce.jpg"}, {nome:"Tio Luiz", foto:"img/tio-luiz.jpg"}, {nome:"Tia Cintia", foto:"img/tia-cintia.jpg"}, {nome:"Tio Thiago", foto:"img/tio-thiago.jpg"}];
   function addAluno(){
     nAluno++; const id = "a"+nAluno;
     const d = document.createElement("div"); d.className="aluno";

@@ -14,7 +14,8 @@
     {nome: "Tio Daniel", foto: "img/tio-daniel.jpg", fone: "19997781210"},
     {nome: "Tia Joyce",  foto: "img/tia-joyce.jpg",  fone: "19988761202"},
     {nome: "Tio Luiz",   foto: "img/tio-luiz.jpg",   fone: "19997499380"},
-    {nome: "Tia Cintia", foto: "img/tia-cintia.jpg", fone: "19981163312"}
+    {nome: "Tia Cintia", foto: "img/tia-cintia.jpg", fone: "19981163312"},
+    {nome: "Tio Thiago", foto: "img/tio-thiago.jpg", fone: ""}
   ];
   const DIAS = [["seg","Segunda"],["ter","Terça"],["qua","Quarta"],["qui","Quinta"],["sex","Sexta"]];
   const MODOS = {
@@ -115,8 +116,8 @@
     .emb-apaga{justify-self:start;color:#b3261e}
     .emb-apaga[hidden]{display:none}
     .emb-abas button[aria-selected="true"]{background:#fff;color:var(--roxo);box-shadow:0 2px 0 rgba(0,0,0,.08)}
-    .emb-fotos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-    @media (max-width:420px){.emb-fotos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .emb-fotos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+    @media (max-width:520px){.emb-fotos{grid-template-columns:repeat(3,minmax(0,1fr))}}
     .emb-mot-pg .emb-fotos{gap:18px 12px}
     .emb-tio{display:grid;justify-items:center;gap:6px;text-align:center;min-width:0}
     .emb-foto{position:relative;display:block;width:min(100%,104px);aspect-ratio:1;border-radius:50%;padding:4px;background:#1fa855;box-shadow:0 5px 0 #137a3c;text-decoration:none}
@@ -205,7 +206,7 @@
         <a class="emb-foto${n ? "" : " vazio"}" data-i="${i}" href="${link || "#"}" aria-label="${n ? `Abrir a lista da van ${esc(v.nome)} (${n})` : `Montar a lista da van ${esc(v.nome)}`}">
           <img src="${v.foto}" alt="" loading="lazy"><span class="emb-n">${n || "+"}</span></a>
         <b>${esc(v.nome)}</b>
-        <span class="emb-mini">${link && !MOT ? `<a href="${zapLink(v.fone, msg)}" target="_blank" rel="noopener">📲 Mandar</a>` : ""}<button type="button" data-ed="${i}">✏️ ${MOT ? "Editar" : "Lista"}</button></span>
+        <span class="emb-mini">${link && !MOT ? `<a href="${v.fone ? zapLink(v.fone, msg) : "https://wa.me/?text=" + encodeURIComponent(msg)}" target="_blank" rel="noopener">📲 Mandar</a>` : ""}<button type="button" data-ed="${i}">✏️ ${MOT ? "Editar" : "Lista"}</button></span>
       </div>`;
     }).join("");
   }

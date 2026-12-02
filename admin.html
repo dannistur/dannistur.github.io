@@ -467,7 +467,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     catch(e){ if (e.codigo==="senha"){ sair(); } else $("#painelMsg").textContent = "Não consegui carregar. Toque em Atualizar."; }
   }
   /* ---------- vans: alunos por motorista + resultado de cada van ---------- */
-  const TIOS_V = [{nome:"Tio Daniel", fone:"19997781210"}, {nome:"Tia Joyce", fone:"19988761202"}, {nome:"Tio Luiz", fone:"19997499380"}, {nome:"Tia Cintia", fone:"19981163312"}];
+  const TIOS_V = [{nome:"Tio Daniel", fone:"19997781210"}, {nome:"Tia Joyce", fone:"19988761202"}, {nome:"Tio Luiz", fone:"19997499380"}, {nome:"Tia Cintia", fone:"19981163312"}, {nome:"Tio Thiago", fone:""}];
   const CUSTOS = [["motorista","Salário do motorista"],["monitora","Salário da monitora"],["encargos","Custo do funcionário pra empresa (FGTS, 13º, férias, INSS…)"],["combustivel","Combustível"],["pneus","Pneus e manutenção"],["pedagios","Pedágios"],["seguro","Seguro da van"],["gerais","Despesas gerais"]];
   const RESERVA_PADRAO = {preco: 350000, anos: 6, inflacao: 4.5, depreciacao: 10, rendimento: 8, incluir: true};
   let custosVans = {vans: {}, empresas: [], reserva: {...RESERVA_PADRAO}}, abaVan = "sem";
@@ -1264,6 +1264,6 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 </script>
 <script src="locacao.js?v=3"></script>
 <script src="novo-contrato.js?v=1"></script>
-<script src="embarque-adm.js?v=14"></script>
+<script src="embarque-adm.js?v=15"></script>
 </body>
 </html>
