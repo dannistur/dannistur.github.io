@@ -48,6 +48,12 @@ function doPost(e){
       case "mot_listas":       return json_(motListas_(req));
       case "mot_salvar":       motConfere_(req); return json_(embSalvar_(req));
       case "admin_embarque_salvar": admin_(req); return json_(embSalvar_(req));
+      case "emb_marcas":       return json_(embMarcas_(req));
+      case "emb_marcar":       return json_(embMarcar_(req));
+      case "convite":          return json_(conviteVer_(req));
+      case "admin_convites":   admin_(req); return json_(convLista_());
+      case "admin_convite_criar":    admin_(req); return json_(convCriar_(req));
+      case "admin_convite_cancelar": admin_(req); return json_(convCancelar_(req));
       case "admin_cinema_pago": admin_(req); return json_(cineMarca_(req, "pago"));
       case "admin_cinema_cancelar": admin_(req); return json_(cineMarca_(req, "cancelado"));
       case "admin_cinema_limite": admin_(req); return json_(cineMudaLimite_(req));
@@ -83,6 +89,7 @@ function cadastrar_(d){
   if (!d || !d.responsavel || !d.cpf || !Array.isArray(d.alunos) || !d.alunos.length) throw erro_("Dados incompletos");
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
+    const conv = convValido_(d.convite);                    // só preenche quem recebeu o link pessoal da Danni's
     if (jaTem_(d.cpf)) throw erro_(MSG_JA_TEM, "ja_tem");
     const sh = aba_();
     const id = proximoId_(sh);
@@ -98,7 +105,7 @@ function cadastrar_(d){
       alunos_texto: alunos.map(a => `${a.nome} (${fmt_(a.nasc)}) – ${a.escola} – ${a.periodo} – ${a.trajeto}`).join("\n"),
       alunos_json: JSON.stringify(alunos), obs:limpa_(d.obs,500), data_cadastro: hoje_(),
       vans_json: JSON.stringify(d.alunos.slice(0,8).map(a => TIOS.indexOf(String(a.tio || "")) >= 0 ? String(a.tio) : "")),   // tio(a) que a família já sabe; o admin pode trocar
-      tipo: d.tipo === "novo" ? "novo" : "renovacao",
+      tipo: conv.c.t === "novo" ? "novo" : "renovacao",
       assinatura: ass, assinado_em: ass ? agora_() : "", assinatura_info: ass ? "Assinado na tela pelo responsável · " + limpa_(d.aparelho, 160) : ""
     };
     // valor combinado no WhatsApp, digitado pela família: contrato já nasce completo e assinado
@@ -113,11 +120,12 @@ function cadastrar_(d){
       Object.assign(linha, registroAceite_(linha, d.aparelho));
     }
     sh.appendRow(COLS.map(c => linha[c] == null ? "" : linha[c]));
+    convUsa_(conv, id);
     const comb = precoCombinado_(linha.cpf, alunos.map(a => a.nome), linha.responsavel);
     const avisoComb = !comb ? "" : (temValor && Math.abs(Number(linha.mensalidade) - comb.valor) < 0.01
       ? `💲 Preço combinado aplicado (${comb.nome})\n`
       : `⚠️ *Preço combinado de R$ ${brl_(comb.valor)}* (${comb.nome}), mas o contrato saiu com outro valor: ajuste no admin\n`);
-    avisaDono_(`${linha.tipo === "novo" ? "🆕 *Contrato novo 2027*" : "🚐 *Nova renovação 2027*"} (nº ${id})\n${linha.responsavel} – ${linha.celular}\n${temValor ? `💰 R$ ${brl_(linha.mensalidade)}/mês × ${linha.parcelas} = R$ ${brl_(linha.total)}\n` : "💰 Sem valor – colocar no admin\n"}${avisoComb}${alunos.map(a=>`• ${a.nome} – ${a.escola}`).join("\n")}\n${linha.obs ? `📝 *Observação:* ${linha.obs}\n` : ""}\n${linha.aceite_em ? "✅ A família já aceitou o contrato no app." : "⏳ A família ainda não aceitou o contrato."}\n👉 Conferir o valor e tocar no botão verde pra mandar a via final no WhatsApp:\n${SITE}admin.html#f=${id}`);
+    avisaDono_(`${linha.tipo === "novo" ? "🆕 *Contrato novo 2027*" : "🚐 *Nova renovação 2027*"} (nº ${id})\n${linha.responsavel} – ${linha.celular}\n${temValor ? `💰 R$ ${brl_(linha.mensalidade)}/mês × ${linha.parcelas} = R$ ${brl_(linha.total)}\n` : "💰 Sem valor – colocar no admin\n"}${avisoComb}${alunos.map(a=>`• ${a.nome} – ${a.escola}`).join("\n")}\n🔑 Link enviado pra: ${conv.c.n}\n${linha.obs ? `📝 *Observação:* ${linha.obs}\n` : ""}\n${linha.aceite_em ? "✅ A família já aceitou o contrato no app." : "⏳ A família ainda não aceitou o contrato."}\n👉 Conferir o valor e tocar no botão verde pra mandar a via final no WhatsApp:\n${SITE}admin.html#f=${id}`);
     return {ok:true, token, id, aceite: linha.aceite_em ? {em: linha.aceite_em, codigo: codigoIntegridade_(linha.aceite_hash)} : null};
   } finally { lock.releaseLock(); }
 }
@@ -769,7 +777,139 @@ function embSemana_(){ return embLe_("embarque_semana"); }
 function embFam_(){ return embLe_("embarque_fam"); }
 const EMB_CHAVES = {cinema: "embarque_vans", semana: "embarque_semana", fam: "embarque_fam"};
 function embEventos_(){ return embLe_("embarque_eventos"); }
-function embTudo_(){ return {vans: embVans_(), semana: embSemana_(), fam: embFam_(), eventos: embEventos_()}; }
+function embTudo_(){
+  const t = {vans: embVans_(), semana: embSemana_(), fam: embFam_(), eventos: embEventos_()};
+  t.tokens = embTokens_(t); return t;
+}
+/* cada lista de cada van ganha um código secreto que vai no link da tela de embarque.
+   Com ele, o "pegou" / "não vai" marcado num celular aparece nos outros que abriram o mesmo link. */
+function embTokens_(t){
+  const tk = embLe_("embarque_tokens"); let mudou = false;
+  const garante = k => { if (!tk[k]){ tk[k] = Utilities.getUuid().replace(/-/g, "").slice(0, 20); mudou = true; } };
+  Object.keys(t.vans).forEach(tio => garante("cinema|" + tio));
+  Object.keys(t.semana).forEach(tio => garante("semana|" + tio));
+  Object.keys(t.fam).forEach(tio => garante("fam|" + tio));
+  Object.keys(t.eventos).forEach(id => Object.keys((t.eventos[id] || {}).vans || {}).forEach(tio => garante("ev:" + id + "|" + tio)));
+  if (mudou){                                               // relê antes de gravar: não troca código que outro celular acabou de criar
+    const ag = embLe_("embarque_tokens"); Object.keys(tk).forEach(k => { if (!ag[k]) ag[k] = tk[k]; });
+    setCfg_("embarque_tokens", JSON.stringify(ag)); return ag;
+  }
+  return tk;
+}
+const EMB_DIAS_OK = ["seg","ter","qua","qui","sex","x"];
+function embMarcaChave_(req){
+  const s = String(req.s || "").replace(/[^a-f0-9]/g, "").slice(0, 20);
+  if (s.length < 16) throw erro_("Link sem código.", "sem_codigo");
+  const tk = embLe_("embarque_tokens");
+  if (!Object.keys(tk).some(k => tk[k] === s)) throw erro_("Esta lista não existe mais.", "sem_lista");
+  return s;
+}
+const embSemanaOk_ = w => /^(\d{4}-\d\d-\d\d|x)$/.test(String(w)) ? String(w) : "";
+function embLeMarcas_(s, w){
+  try { const v = JSON.parse(PropertiesService.getScriptProperties().getProperty("em_" + s + "_" + w) || "null"); if (v && v.p && v.f) return v; } catch(e){}
+  return {p: {}, f: {}};
+}
+function embMarcas_(req){
+  const s = embMarcaChave_(req), out = {};
+  (Array.isArray(req.semanas) ? req.semanas : []).slice(0, 3).map(embSemanaOk_).filter(Boolean).forEach(w => out[w] = embLeMarcas_(s, w));
+  return {ok:true, m: out};
+}
+function embMarcar_(req){
+  const s = embMarcaChave_(req), w = embSemanaOk_(req.semana); if (!w) throw erro_("Semana inválida.");
+  const ops = (Array.isArray(req.ops) ? req.ops : []).slice(0, 200);
+  const props = PropertiesService.getScriptProperties();
+  const lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    const e = embLeMarcas_(s, w);
+    const nome = v => String(v == null ? "" : v).slice(0, 90);
+    const tira = (l, v) => (l || []).filter(x => x !== v);
+    const poe = (l, v) => (l || []).indexOf(v) >= 0 ? l : (l || []).concat([v]);
+    ops.forEach(o => {
+      const d = EMB_DIAS_OK.indexOf(o.dia) >= 0 ? o.dia : "", n = nome(o.n);
+      if (o.op === "junta" && o.est){                       // o que já estava marcado só no celular sobe pro servidor
+        Object.keys(o.est.p || {}).forEach(dd => { if (EMB_DIAS_OK.indexOf(dd) >= 0) (o.est.p[dd] || []).forEach(x => e.p[dd] = poe(e.p[dd], nome(x))); });
+        Object.keys(o.est.f || {}).forEach(x => (o.est.f[x] || []).forEach(dd => { if (EMB_DIAS_OK.indexOf(dd) >= 0) e.f[nome(x)] = poe(e.f[nome(x)], dd); }));
+        return;
+      }
+      if (!d) return;
+      if (o.op === "zera"){ e.p[d] = []; return; }
+      if (!n) return;
+      if (o.op === "p+"){ e.p[d] = poe(e.p[d], n); if (e.f[n]){ e.f[n] = tira(e.f[n], d); if (!e.f[n].length) delete e.f[n]; } }
+      else if (o.op === "p-"){ e.p[d] = tira(e.p[d], n); }
+      else if (o.op === "f+"){ e.f[n] = poe(e.f[n], d); e.p[d] = tira(e.p[d], n); }
+      else if (o.op === "f-"){ e.f[n] = tira(e.f[n], d); if (!e.f[n].length) delete e.f[n]; }
+    });
+    Object.keys(e.p).forEach(d => { if (!e.p[d].length) delete e.p[d]; });
+    e.em = agora_();
+    props.setProperty("em_" + s + "_" + w, JSON.stringify(e).slice(0, 8500));
+    // semanas que já passaram somem (no domingo zera)
+    if (w !== "x"){
+      const hoje = new Date(Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd") + "T12:00:00"), dow = hoje.getDay();
+      hoje.setDate(hoje.getDate() + (dow === 0 ? 1 : 1 - dow));
+      const seg = Utilities.formatDate(hoje, FUSO, "yyyy-MM-dd");
+      props.getKeys().forEach(k => { const m = k.match(/^em_[a-f0-9]+_(\d{4}-\d\d-\d\d)$/); if (m && m[1] < seg) props.deleteProperty(k); });
+    }
+    const out = {}; out[w] = e; return {ok:true, m: out};
+  } finally { lock.releaseLock(); }
+}
+
+/* ===================== links do contrato (um código por cliente) =====================
+   O formulário de renovação / contrato novo só aceita quem recebeu o link pessoal da Danni's no WhatsApp.
+   Cada código vale pra um contrato; reenviar gera outro e cancela o antigo. */
+const CONV_LETRAS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+function convLe_(){ return embLe_("convites"); }
+function convGrava_(v){ setCfg_("convites", JSON.stringify(v)); }
+function convNovoCodigo_(v){
+  for (;;){
+    const u = Utilities.getUuid().replace(/-/g, ""); let c = "";
+    for (let i = 0; i < 8; i++) c += CONV_LETRAS[parseInt(u.substr(i * 2, 2), 16) % CONV_LETRAS.length];
+    if (!v[c]) return c;
+  }
+}
+const convCod_ = c => String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+function convEstado_(c){ return !c ? "nao_existe" : c.x ? "cancelado" : c.u ? "usado" : "ok"; }
+function conviteVer_(req){
+  const c = convLe_()[convCod_(req.c)], st = convEstado_(c);
+  if (st !== "ok") return {ok:true, estado: st};
+  return {ok:true, estado: "ok", nome: c.n, fone: c.f, tipo: c.t};
+}
+function convValido_(cod){
+  const k = convCod_(cod), v = convLe_(), c = v[k], st = convEstado_(c);
+  if (st === "ok") return {k, c, v};
+  throw erro_(st === "usado" ? "Esse link já foi usado pra um contrato. Precisa de outro? Fale com a Danni's no WhatsApp."
+            : st === "cancelado" ? "Esse link não vale mais. Peça o novo no WhatsApp da Danni's."
+            : "Pra fazer o contrato, peça o seu link pessoal no WhatsApp da Danni's Tur.", "convite");
+}
+function convUsa_(conv, id){ const v = convLe_(); if (v[conv.k]){ v[conv.k].u = agora_(); v[conv.k].id = id; convGrava_(v); } }
+function convLista_(){
+  const v = convLe_();
+  return {ok:true, lista: Object.keys(v).map(k => Object.assign({c: k, estado: convEstado_(v[k])}, v[k])).sort((a, b) => String(b.em).localeCompare(String(a.em)))};
+}
+function convCriar_(req){
+  const n = limpa_(req.nome, 100), f = String(req.fone || "").replace(/\D/g, "").slice(0, 13), t = req.tipo === "novo" ? "novo" : "renovacao";
+  if (!n) throw erro_("Coloque o nome do responsável.");
+  if (f.length < 10) throw erro_("Coloque o WhatsApp com DDD.");
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const v = convLe_(), sub = convCod_(req.substitui);
+    Object.keys(v).forEach(k => {                            // o link antigo dessa pessoa (ainda não usado) deixa de valer
+      const c = v[k]; if (c.u || c.x) return;
+      if (k === sub || (c.f === f && c.t === t)) c.x = agora_();
+    });
+    const k = convNovoCodigo_(v);
+    v[k] = {n, f, t, em: agora_()};
+    convGrava_(v);
+    return Object.assign({ok:true, codigo: k}, convLista_());
+  } finally { lock.releaseLock(); }
+}
+function convCancelar_(req){
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const v = convLe_(), k = convCod_(req.c);
+    if (v[k] && !v[k].u) v[k].x = agora_();
+    convGrava_(v); return convLista_();
+  } finally { lock.releaseLock(); }
+}
 function embLimpa_(lista){
   return (Array.isArray(lista) ? lista : []).slice(0, 80)
     .map(a => [limpa_(a && a[0], 60), limpa_(a && a[1], 90), String((a && a[2]) || "").replace(/\D/g, "").slice(0, 13)]).filter(a => a[0]);
@@ -781,7 +921,12 @@ function embSalvarEvento_(req){
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const v = embEventos_();
-    if (req.apagarEvento){ delete v[id]; }
+    if (req.apagarEvento){
+      delete v[id];
+      const tk = embLe_("embarque_tokens"), props = PropertiesService.getScriptProperties();
+      Object.keys(tk).filter(k => k.indexOf("ev:" + id + "|") === 0).forEach(k => { props.deleteProperty("em_" + tk[k] + "_x"); delete tk[k]; });
+      setCfg_("embarque_tokens", JSON.stringify(tk));
+    }
     else {
       const nome = limpa_(ev.nome, 60); if (!nome) throw erro_("Dê um nome pra lista.");
       const tio = limpa_(req.tio, 40); if (!tio) throw erro_("Van sem nome.");

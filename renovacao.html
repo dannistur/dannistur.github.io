@@ -22,7 +22,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;0,800;1,700;1,800;1,900&family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="estilo.css?v=38">
-<style>body{margin:0}</style>
+<style>body{margin:0}  .sem-link{display:grid;gap:14px;justify-items:center;text-align:center;padding-block:28px}
+  .sem-link[hidden],.ola[hidden],#formCard[hidden]{display:none}
+  .sem-link h3{font-size:22px;margin:0}
+  .sem-link .sl-ico{font-size:44px;line-height:1}
+  .sem-link .dica{margin:0;max-width:460px}
+  .sem-link .btn{width:100%;max-width:360px}
+  .ola{margin:0;font:700 16px var(--f-corpo);color:var(--roxo);background:var(--roxo-claro);border-radius:14px;padding:10px 14px}
+</style>
 </head>
 <body>
 
@@ -39,7 +46,16 @@
       <p>Confirme que vai continuar com a gente: preencha os dados, veja a mensalidade, leia o contrato e aceite com um toque. A Danni's Tur confere e te manda o contrato pronto no WhatsApp.</p>
     </div>
 
-    <div class="card" style="gap:22px">
+    <div class="card sem-link" id="semLink" hidden>
+      <div class="sl-ico" aria-hidden="true">🔒</div>
+      <h3 id="slTit">Conferindo o seu link…</h3>
+      <p id="slTxt" class="dica"></p>
+      <a class="btn btn-zap" id="slZap" href="#" target="_blank" rel="noopener" hidden>Pedir meu link no WhatsApp</a>
+      <a class="btn btn-sec" id="slVer" href="contrato.html" hidden>Já fiz: ver meu contrato</a>
+    </div>
+
+    <div class="card" id="formCard" style="gap:22px">
+      <p class="ola" id="ola" hidden></p>
       <div class="trajeto" aria-label="Etapas">
         <div class="prog" id="prog" style="width:0"></div>
         <div class="parada" data-p="1"><div class="placa">1</div>Escola</div>
@@ -197,6 +213,34 @@
     $(".titulo-sec p").textContent = "Preencha os dados do aluno, veja a mensalidade, leia o contrato e aceite com um toque. A Danni's Tur confere e te manda o contrato pronto no WhatsApp.";
     $("#aceiteTxt").textContent = "Li o contrato acima e aceito todas as cláusulas, inclusive o aceite eletrônico (cláusula 13). Quero contratar o transporte escolar da Danni's Tur para 2027 e autorizo o uso destes dados para o contrato.";
     $("#novo").textContent = TX.outro;
+  }
+
+  /* ---------- link pessoal: só preenche quem recebeu o link (com código) da Danni's no WhatsApp ---------- */
+  const COD = (new URLSearchParams(location.search).get("c") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  const pedeLink = () => zapLink(ZAP_DANNIS, `Oi! Quero o link pra ${NOVO ? "fazer o contrato da van" : "renovar a vaga da van"} 2027.`);
+  function semLink(tit, txt, {zap = true, ver = false, recarrega = false} = {}){
+    $("#formCard").hidden = true; $("#semLink").hidden = false;
+    $("#slTit").textContent = tit; $("#slTxt").innerHTML = txt;
+    $("#slZap").hidden = !zap; $("#slZap").href = pedeLink(); $("#slVer").hidden = !ver;
+    if (recarrega){ $("#slVer").hidden = false; $("#slVer").textContent = "Tentar de novo"; $("#slVer").href = location.href; }
+  }
+  async function confereLink(){
+    if (!API) return;
+    if (!COD){ semLink("Peça o seu link no WhatsApp", `O contrato 2027 da Danni's Tur agora é feito por um <b>link só seu</b>, que a gente manda no WhatsApp. É rapidinho: toque no botão abaixo e peça o seu.`, {ver: true}); return; }
+    $("#formCard").hidden = true; $("#semLink").hidden = false; $("#slZap").hidden = true;
+    let r;
+    try { r = await api("convite", {c: COD}); }
+    catch(e){ semLink("Não consegui conferir o seu link", "Confira a internet e tente de novo.", {zap: false, recarrega: true}); return; }
+    if (r.estado === "usado"){ semLink("Este link já foi usado ✅", "O contrato deste link já foi enviado pra Danni's Tur. Pra ver, toque em <b>Ver meu contrato</b>. Precisa fazer outro? Peça um link novo no WhatsApp.", {ver: true}); return; }
+    if (r.estado === "cancelado"){ semLink("Este link foi trocado", "A Danni's Tur mandou um link mais novo pra você. Use o último link que chegou no WhatsApp, ou peça de novo.", {ver: true}); return; }
+    if (r.estado !== "ok"){ semLink("Link incompleto", "Esse link não está completo. Abra de novo pelo WhatsApp ou peça um novo pra Danni's Tur."); return; }
+    if ((r.tipo === "novo") !== NOVO){ location.replace(`renovacao.html?${r.tipo === "novo" ? "novo&" : ""}c=${COD}`); return; }
+    $("#semLink").hidden = true; $("#formCard").hidden = false;
+    const primeiro = String(r.nome || "").trim().split(/\s+/)[0];
+    $("#ola").textContent = `Olá${primeiro ? ", " + primeiro : ""}! Este link é só seu e vale pra um contrato.`; $("#ola").hidden = false;
+    if (r.nome && !$("#rNome").value) $("#rNome").value = r.nome;
+    if (r.fone && !$("#rTel").value){ const f = String(r.fone).replace(/^55(?=\d{10,11}$)/, ""); $("#rTel").value = maskTel ? maskTel(f) : f; }
+    $("#novo").hidden = true;                                    // um link = um contrato
   }
 
   /* ---------- etapas ---------- */
@@ -402,13 +446,14 @@
     $("#linkContrato").hidden = true; $("#zap").hidden = true;
     if (API){
       try{
-        const r = await api("cadastrar", {dados: {...dados, tipo: NOVO ? "novo" : "renovacao", aceite: true, aparelho: navigator.userAgent.slice(0, 160)}});
+        const r = await api("cadastrar", {dados: {...dados, tipo: NOVO ? "novo" : "renovacao", convite: COD, aceite: true, aparelho: navigator.userAgent.slice(0, 160)}});
                 $("#linkContrato").onclick = ()=>{ try{ sessionStorage.setItem("dt-verif", JSON.stringify({cpf:dados.cpf, nasc:dados.alunos[0].nasc})); }catch(e){} };
         $("#sucTxt").textContent = "Contrato aceito! Logo a Danni's Tur confere e te manda o contrato pronto no WhatsApp.";   // a Danni's Tur recebe o aviso no WhatsApp pelo servidor
         if (r.aceite){ const [d, h] = String(r.aceite.em).split("T"); $("#aceitoOk").innerHTML = `<span>✅ Aceito em ${fmtData(d)} às ${String(h||"").slice(0,5)}</span><span>Código de integridade: <span class="ct-codigo">${esc(r.aceite.codigo)}</span></span>`; $("#aceitoOk").hidden = false; }
         mostrar(4);
       }catch(e){
         if (e.codigo === "ja_tem"){ avisoJaTem($("#e3Err")); b.textContent = "Já enviado"; return; }
+        if (e.codigo === "convite"){ $("#e3Err").innerHTML = `${esc(e.message)} <a href="${pedeLink()}" target="_blank" rel="noopener" style="color:inherit;font-weight:800">Abrir WhatsApp</a>`; b.textContent = TX.fim; return; }
         $("#e3Err").textContent = "Não consegui enviar agora. Confira a internet e toque de novo em enviar.";
       }
     } else {
@@ -425,6 +470,7 @@
 
 
   mostrar(1); window.scrollTo(0,0);
+  confereLink();
 })();
 </script>
 </body>

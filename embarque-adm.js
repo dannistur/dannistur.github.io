@@ -25,10 +25,10 @@
     cinema: {aba: "🎬 Cinema", titulo: "Passeio do Cinema · 28/11", semanal: false,
              dica: "Toque na <b>foto do motorista</b> pra abrir a lista do cinema. Verde = falta pegar; pegou, toca e fica <b style=\"color:#d93025\">vermelho</b>."}
   };
-  let listas = {semana: {}, fam: {}, cinema: {}, eventos: {}}, modo = "semana", editando = null, edDia = "seg", rascunho = {}, familias = [];
+  let listas = {semana: {}, fam: {}, cinema: {}, eventos: {}, tokens: {}}, modo = "semana", editando = null, edDia = "seg", rascunho = {}, familias = [];
   try { const m = localStorage.getItem("dt-emb-modo"); if (m) modo = m; } catch(e){}
   const novosLocais = {};                                   // listas novas que ainda não têm nenhuma van salva
-  const deServidor = r => ({semana: (r && r.semana) || {}, fam: (r && r.fam) || {}, cinema: (r && r.vans) || {}, eventos: Object.assign({}, novosLocais, (r && r.eventos) || {})});
+  const deServidor = r => ({semana: (r && r.semana) || {}, fam: (r && r.fam) || {}, cinema: (r && r.vans) || {}, eventos: Object.assign({}, novosLocais, (r && r.eventos) || {}), tokens: (r && r.tokens) || {}});
   const evId = m => /^ev:/.test(m) ? m.slice(3) : "";
   const temCinema = () => !carregado || Object.keys(listas.cinema || {}).length > 0;   // apagou o cinema: a aba some
   function info(m){
@@ -145,16 +145,18 @@
   function linkDe(van){
     const v = doModo()[van.nome], m = info(modo), suf = MOT ? "&m=1" : "";
     if (!v) return "";
+    const s = (listas.tokens || {})[(evId(modo) ? "ev:" + evId(modo) : modo) + "|" + van.nome];   // código da lista: as marcações aparecem em todos os celulares
+    const com = o => s ? Object.assign(o, {s}) : o;
     if (!m.semanal){
       if (!v.l || !v.l.length) return "";
-      return base() + "#d=" + b64({t: van.nome, e: m.titulo, l: v.l.map(a => [a[0], a[1] || "", "", a[2] || ""])}) + suf;
+      return base() + "#d=" + b64(com({t: van.nome, e: m.titulo, l: v.l.map(a => [a[0], a[1] || "", "", a[2] || ""])})) + suf;
     }
     if (!v.dias) return "";
     const k = [], idx = new Map(), d = {};      // cada pessoa uma vez só; cada dia guarda só a posição dela (link mais curto)
     DIAS.forEach(([dia]) => { const l = v.dias[dia]; if (!l || !l.length) return;
       d[dia] = l.map(a => { const ch = a[0] + "|" + (a[1] || "") + "|" + (a[2] || ""); if (!idx.has(ch)){ idx.set(ch, k.length); k.push([a[0], a[1] || "", a[2] || ""]); } return idx.get(ch); }); });
     if (!k.length) return "";
-    return base() + "#d=" + b64({t: van.nome, e: m.titulo, k, d}) + suf;
+    return base() + "#d=" + b64(com({t: van.nome, e: m.titulo, k, d})) + suf;
   }
 
   function desenhaAbas(){

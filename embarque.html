@@ -78,6 +78,8 @@
   main.c2 .falta,main.c3 .falta{height:26px;padding:0 8px;font-size:10.5px}
   .aluno.naovai .falta{background:#fff;color:var(--verm)}
   .dia-atual .prox{display:block;font:800 11px Figtree,system-ui,sans-serif;color:#ffd23f;letter-spacing:.06em;text-transform:uppercase}
+  .sinc{margin-top:6px;font:700 12.5px Figtree,system-ui,sans-serif;opacity:.85;text-align:center}
+  .sinc.off{opacity:1;color:#ffd23f}
   .pronto{grid-column:1/-1;background:#fff8d6;border:2px solid #f0c419;border-radius:20px;padding:14px 16px;text-align:center;font:800 20px Kanit,system-ui,sans-serif}
 </style>
 </head>
@@ -94,6 +96,7 @@
     <button type="button" class="seta" id="depois" aria-label="Próximo dia">›</button>
   </div>
   <div class="barra"><i id="barra"></i></div>
+  <div class="sinc" id="sinc" hidden></div>
 </header>
 <main id="lista"></main>
 <div class="dica-arrastar" id="dicaArrastar" hidden>Arraste pro lugar certo e solte ✋</div>
@@ -171,6 +174,92 @@
   }
   let est = ests[sem()];
   const salva = () => { ests[sem()] = est; ls.set(CHAVES[sem()], est); };
+
+  /* ---------- junto com os outros celulares ----------
+     O link traz o código da lista (s). Cada toque vai pro servidor e, a cada poucos segundos, a tela busca o que
+     os outros marcaram. Sem internet, os toques ficam guardados numa fila e sobem quando o sinal voltar. */
+  const API = "https://script.google.com/macros/s/AKfycbyHx9esXdbXC2xlKoavjhv3neJMw7M59cO9pm-rglWzvLLa5tPJrIEy3n4SOAsYFNuvIw/exec";
+  let SINC = typeof dados.s === "string" && /^[a-f0-9]{16,20}$/.test(dados.s);
+  const SEMS = SEMANA ? [iso(segDa(0)), iso(segDa(1))] : ["x"];
+  const CH_FILA = "dt-emb3-fila-" + BASE;
+  let fila = SINC ? ls.get(CH_FILA, []).filter(o => o && SEMS.includes(o.w)) : [];
+  const servidor = SEMS.map(() => null);
+  let versao = 0, enviando = false, tenta = null;
+  function aplica(e, o){
+    e.p = e.p || {}; e.f = e.f || {};
+    const tira = (l, v) => (l || []).filter(x => x !== v), poe = (l, v) => (l || []).includes(v) ? l : [...(l || []), v];
+    const d = o.dia, n = o.n;
+    if (o.op === "junta"){ const j = o.est || {};
+      Object.entries(j.p || {}).forEach(([dd, l]) => (l || []).forEach(x => e.p[dd] = poe(e.p[dd], x)));
+      Object.entries(j.f || {}).forEach(([x, l]) => (l || []).forEach(dd => e.f[x] = poe(e.f[x], dd))); return; }
+    if (o.op === "zera"){ e.p[d] = []; return; }
+    if (o.op === "p+"){ e.p[d] = poe(e.p[d], n); if (e.f[n]){ e.f[n] = tira(e.f[n], d); if (!e.f[n].length) delete e.f[n]; } }
+    else if (o.op === "p-") e.p[d] = tira(e.p[d], n);
+    else if (o.op === "f+"){ e.f[n] = poe(e.f[n], d); e.p[d] = tira(e.p[d], n); }
+    else if (o.op === "f-"){ e.f[n] = tira(e.f[n], d); if (!e.f[n].length) delete e.f[n]; }
+  }
+  const assina = e => JSON.stringify([Object.keys(e.p || {}).sort().map(d => [d, [...(e.p[d] || [])].sort()]).filter(x => x[1].length),
+                                      Object.keys(e.f || {}).sort().map(n => [n, [...(e.f[n] || [])].sort()]).filter(x => x[1].length)]);
+  function reconstroi(k){                        // o que o servidor tem + os toques deste celular que ainda não subiram
+    if (!servidor[k]) return false;
+    const e = {p: JSON.parse(JSON.stringify(servidor[k].p || {})), f: JSON.parse(JSON.stringify(servidor[k].f || {}))};
+    fila.filter(o => o.w === SEMS[k]).forEach(o => aplica(e, o));
+    const mudou = assina(e) !== assina(ests[k]);
+    ests[k] = e; ls.set(CHAVES[k], e); if (k === sem()) est = e;
+    return mudou;
+  }
+  function poeSinc(ok, err){
+    if (!SINC && !(err && err.codigo)) return;
+    const el = $("#sinc"); el.hidden = false; el.classList.toggle("off", !ok);
+    el.textContent = ok ? "🔄 Junto com os outros celulares" : err && err.codigo === "sem_lista" ? "Esta lista foi trocada: as marcações ficam só neste celular." : `📴 Sem internet: ${fila.length ? "os toques estão guardados e sobem quando voltar" : "mostrando o que tinha"}`;
+  }
+  async function chama(acao, d){
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await (await fetch(API, {method: "POST", body: JSON.stringify(Object.assign({acao, s: dados.s}, d)), signal: ctl.signal})).json();
+      if (!r.ok) throw Object.assign(new Error(r.erro || "erro"), {codigo: r.codigo});
+      return r;
+    } finally { clearTimeout(t); }
+  }
+  const paraSinc = err => { if (err && (err.codigo === "sem_lista" || err.codigo === "sem_codigo")){ SINC = false; fila = []; ls.set(CH_FILA, []); poeSinc(false, err); return true; } return false; };
+  function marcaSinc(op, dia, n){
+    if (!SINC) return;
+    versao++; fila.push({w: SEMS[sem()], op, dia, n}); ls.set(CH_FILA, fila); envia();
+  }
+  async function envia(){
+    if (!SINC || enviando || !fila.length) return;
+    enviando = true; clearTimeout(tenta);
+    const w = fila[0].w, lote = fila.filter(o => o.w === w);
+    try {
+      const r = await chama("emb_marcar", {semana: w, ops: lote.map(o => ({op: o.op, dia: o.dia, n: o.n, est: o.est}))});
+      fila = fila.filter(o => !lote.includes(o)); ls.set(CH_FILA, fila);
+      const k = SEMS.indexOf(w); servidor[k] = r.m[w] || {p: {}, f: {}};
+      if (reconstroi(k) && !arr) desenha();
+      poeSinc(true); enviando = false; if (fila.length) envia();
+    } catch(err){ enviando = false; if (!paraSinc(err)){ poeSinc(false, err); tenta = setTimeout(envia, 5000); } }
+  }
+  async function busca(){
+    if (!SINC || enviando || fila.length || document.visibilityState !== "visible") return;
+    const v0 = versao;
+    try {
+      const r = await chama("emb_marcas", {semanas: SEMS});
+      if (versao !== v0 || enviando || fila.length) return;      // tocou enquanto buscava: vale o toque
+      let mudou = false;
+      SEMS.forEach((w, k) => { servidor[k] = r.m[w] || {p: {}, f: {}}; if (reconstroi(k)) mudou = true; });
+      poeSinc(true); if (mudou && !arr) desenha();
+    } catch(err){ if (!paraSinc(err)) poeSinc(false, err); }
+  }
+  if (SINC){
+    SEMS.forEach((w, k) => {                     // o que já estava marcado só neste celular sobe uma vez
+      const ch = "dt-emb3-subiu-" + BASE + "-" + w;
+      if (!ls.get(ch, false)){ if (assina(ests[k]) !== assina({})) fila.push({w, op: "junta", est: ests[k]}); ls.set(ch, true); }
+    });
+    ls.set(CH_FILA, fila);
+    setInterval(busca, 6000);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ envia(); busca(); } });
+    window.addEventListener("online", envia);
+    setTimeout(() => { fila.length ? envia() : busca(); }, 50);
+  }
   const diaK = () => SEMANA ? DIAS[pos % 5][0] : "x";
   const pegosDia = () => new Set(est.p[diaK()] || []);         // guarda nomes (CH[i])
   const naoVai = i => (est.f[CH[i]] || []).includes(diaK());
@@ -221,7 +310,7 @@
       $("#antes").disabled = !posicoes.some(p => p < pos); $("#depois").disabled = !posicoes.some(p => p > pos);
     }
     $("#lista").innerHTML = (!lista.length ? `<div class="vazio">Ninguém na lista deste dia.</div>` : "")
-      + (p === vao.length && vao.length ? `<div class="pronto">🎉 Todos pegos!${SEMANA ? "" : " Bora pro cinema!"}</div>` : "")
+      + (p === vao.length && vao.length ? `<div class="pronto">🎉 Todos pegos! Bora!</div>` : "")
       + lista.map((x, pos) => {
         const [nome, ref, tel] = x.a, foi = pegos.has(CH[x.i]), nv = naoVai(x.i);
         return `<button type="button" class="aluno${nv ? " naovai" : foi ? " pegou" : ""}" data-i="${x.i}" aria-pressed="${foi}">
@@ -283,8 +372,8 @@
     const b = e.target.closest(".aluno"); if (!b) return;
     const i = +b.dataset.i;
     if (naoVai(i)){ marcaNaoVai(i); return; }                   // tocou num "não vai": desfaz (volta pro verde)
-    const s = new Set(est.p[diaK()] || []), n = CH[i]; s.has(n) ? s.delete(n) : s.add(n); est.p[diaK()] = [...s];
-    salva(); desenha();
+    const s = new Set(est.p[diaK()] || []), n = CH[i]; const tinha = s.has(n); tinha ? s.delete(n) : s.add(n); est.p[diaK()] = [...s];
+    salva(); desenha(); marcaSinc(tinha ? "p-" : "p+", diaK(), n);
     if (navigator.vibrate) navigator.vibrate(30);
   });
 
@@ -294,7 +383,7 @@
     const n = CH[i], dias = new Set(est.f[n] || []), d = diaK();
     if (dias.has(d)) dias.delete(d); else { dias.add(d); est.p[d] = (est.p[d] || []).filter(x => x !== n); }
     if (dias.size) est.f[n] = [...dias]; else delete est.f[n];
-    salva(); desenha();
+    salva(); desenha(); marcaSinc(dias.has(d) ? "f+" : "f-", d, n);
     if (navigator.vibrate) navigator.vibrate(30);
   }
 
@@ -318,7 +407,7 @@
   $("#recomecar").onclick = () => {
     if (!confirm(SEMANA ? `Deixar todo mundo verde de novo em ${DIAS[pos % 5][1]}? (ex.: pra volta) — quem não vai continua marcado.` : "Deixar todo mundo verde de novo? (ex.: pra volta)")) return;
     est.p[diaK()] = [];
-    salva(); desenha();
+    salva(); desenha(); marcaSinc("zera", diaK(), "");
   };
 
   /* deixa a tela acesa enquanto a lista está aberta */
