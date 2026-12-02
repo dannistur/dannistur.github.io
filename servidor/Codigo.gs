@@ -682,7 +682,7 @@ function cineVagas_(){
   const ocupadas = sh ? cineOcupadas_(sh.getDataRange().getValues()) : 0, restam = Math.max(0, cineLimite_() - ocupadas);
   return {ok: true, limite: cineLimite_(), inscritos: ocupadas, restam, esgotado: restam <= 0};
 }
-const TIOS = ["Tio Daniel","Tia Joyce","Tio Luiz","Tia Cintia"];
+const TIOS = ["Tio Daniel","Tia Joyce","Tio Luiz","Tia Cintia","Tio Thiago"];
 function cineAba_(){
   const ss = planilha_(); let sh = ss.getSheetByName(CINE_ABA);
   if (!sh){ sh = ss.insertSheet(CINE_ABA); sh.getRange(1,1,1,CINE_COLS.length).setValues([CINE_COLS]).setFontWeight("bold").setBackground("#712473").setFontColor("#ffffff"); sh.setFrozenRows(1); }
