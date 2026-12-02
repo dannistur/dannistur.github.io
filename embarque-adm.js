@@ -326,8 +326,17 @@
     } catch(e){ $("#embErr").textContent = e.message || "Não consegui puxar agora."; }
     b.disabled = false; b.textContent = txt;
   };
+  const EMB_V = "16";
+  const avisa = (onde, extra) => { try { fetch(DT.API, {method: "POST", body: JSON.stringify(Object.assign({acao: "log_cliente", onde, v: EMB_V, area: MOT ? "mot" : "adm", modo, tio: editando && editando.nome, ua: navigator.userAgent.slice(0, 140)}, extra || {}))}).catch(() => {}); } catch(e){} };
+  window.addEventListener("error", e => avisa("erro_js", {msg: String(e.message || "").slice(0, 200), linha: e.lineno}));
+  window.addEventListener("unhandledrejection", e => avisa("erro_promessa", {msg: String((e.reason && e.reason.message) || e.reason || "").slice(0, 200)}));
   $("#embSalvar").onclick = async () => {
-    if (!editando) return;
+    avisa("salvar_toque", {editando: !!editando});
+    if (!editando){ $("#embErr").textContent = "Abra a lista de novo no ✏️ e tente salvar."; return; }
+    try { await salvarLista(); }
+    catch(e){ avisa("salvar_erro", {msg: String(e && e.message || e).slice(0, 200)}); $("#embErr").textContent = "❌ Não salvou: " + (e && e.message || e); $("#embSalvar").disabled = false; $("#embSalvar").textContent = "Salvar"; }
+  };
+  async function salvarLista(){
     const b = $("#embSalvar"), txt = b.textContent;
     let req, n, avisoTroca = [];
     if (!semanal()){ const l = deTexto($("#embTxt").value); n = l.length;
@@ -340,7 +349,9 @@
       DIAS.forEach(([d]) => { if (rascunho[d] === original[d]) return;
         const a = deTexto(original[d]), novo = deTexto(rascunho[d]); if (a.length !== novo.length) return;
         a.forEach((x, k) => { const y = novo[k];
-          if ((x[0] !== y[0] || x[1] !== y[1]) && !novo.some(z => nomeN(z[0]) === nomeN(x[0]) && z !== y)) trocas.set(nomeN(x[0]), {nome: y[0], ref: y[1], refVelha: x[1], de: x[0]}); }); });
+          const mesmo = nomeN(x[0]) === nomeN(y[0]);
+          const renome = !mesmo && !novo.some(z => nomeN(z[0]) === nomeN(x[0])) && !a.some(z => nomeN(z[0]) === nomeN(y[0]));
+          if (renome || (mesmo && x[1] !== y[1])) trocas.set(nomeN(x[0]), {nome: y[0], ref: y[1], refVelha: x[1], de: x[0]}); }); });
       const usadas = new Set();
       if (trocas.size) DIAS.forEach(([d]) => { if (rascunho[d] !== original[d]) return;
         const l = deTexto(rascunho[d]); let m = false;
@@ -352,15 +363,17 @@
     if (!n && !confirm(`Apagar a lista da van ${editando.nome}?`)) return;
     b.disabled = true; b.textContent = "Salvando…"; $("#embErr").textContent = "";
     try {
+      avisa("salvar_envio", {n});
       const r = await salva(req);
+      avisa("salvar_ok", {n});
       if (evId(modo)) delete novosLocais[evId(modo)];
       listas = deServidor(r); desenha();
       $("#embEd").hidden = true;
       $("#embOk").textContent = n ? `✅ Lista da van ${editando.nome} salva${avisoTroca.length ? ` (troquei em todos os dias: ${avisoTroca.join(", ")})` : ""}. Toque na foto pra abrir.` : `Lista da van ${editando.nome} apagada.`;
       editando = null;
-    } catch(e){ $("#embErr").textContent = e.message || "Não consegui salvar. Confira a internet e tente de novo."; }
+    } catch(e){ avisa("salvar_falhou", {msg: String(e && e.message || e).slice(0, 200), codigo: e && e.codigo}); $("#embErr").textContent = e.message || "Não consegui salvar. Confira a internet e tente de novo."; }
     b.disabled = false; b.textContent = txt;
-  };
+  }
 
   /* ---------- senha da Área dos motoristas (só na Área Danni's) ---------- */
   const motStatus = tem => { if (!MOT) $("#motStatus").textContent = tem ? "✅ Senha criada. Pra trocar, digite outra e salve." : "⚠️ Ainda sem senha: os motoristas não conseguem entrar. Crie uma abaixo."; };

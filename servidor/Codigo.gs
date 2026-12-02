@@ -49,6 +49,7 @@ function doPost(e){
       case "mot_salvar":       motConfere_(req); return json_(embSalvar_(req));
       case "admin_embarque_salvar": admin_(req); return json_(embSalvar_(req));
       case "emb_marcas":       return json_(embMarcas_(req));
+      case "log_cliente":      return json_(logCliente_(req));
       case "emb_marcar":       return json_(embMarcar_(req));
       case "convite":          return json_(conviteVer_(req));
       case "admin_mensal":     admin_(req); return json_(mensLista_());
@@ -857,6 +858,17 @@ function embMarcar_(req){
     }
     const out = {}; out[w] = e; return {ok:true, m: out};
   } finally { lock.releaseLock(); }
+}
+
+/* ===================== diagnóstico: o celular avisa o que aconteceu ao salvar uma lista (sem nomes de crianças) ===================== */
+function logCliente_(req){
+  const campo = (v, n) => String(v == null ? "" : v).slice(0, n);
+  const item = [agora_(), campo(req.onde, 30), campo(req.area, 4), campo(req.v, 6), campo(req.modo, 30), campo(req.tio, 20),
+                req.n != null ? Number(req.n) : "", campo(req.msg, 200), campo(req.codigo, 20), req.editando === false ? "sem_editor" : "", campo(req.ua, 140)].join(" | ");
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(3000)) return {ok:true};
+  try { let l = []; try { l = JSON.parse(cfg_("log_cliente") || "[]"); } catch(e){} l.push(item); setCfg_("log_cliente", JSON.stringify(l.slice(-40))); }
+  finally { lock.releaseLock(); }
+  return {ok:true};
 }
 
 /* ===================== mensalidades: quem já pagou cada mês =====================
