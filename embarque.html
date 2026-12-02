@@ -230,8 +230,10 @@
   }
   const assina = e => JSON.stringify([Object.keys(e.p || {}).sort().map(d => [d, [...(e.p[d] || [])].sort()]).filter(x => x[1].length),
                                       Object.keys(e.f || {}).sort().map(n => [n, [...(e.f[n] || [])].sort()]).filter(x => x[1].length)]);
+  const CH_SRV = w => "dt-emb3-srv-" + BASE + "-" + w;      // como estava no servidor da última vez (pra saber o que só existe aqui)
   function reconstroi(k){                        // o que o servidor tem + os toques deste celular que ainda não subiram
     if (!servidor[k]) return false;
+    ls.set(CH_SRV(SEMS[k]), assina(servidor[k]));
     const e = {p: JSON.parse(JSON.stringify(servidor[k].p || {})), f: JSON.parse(JSON.stringify(servidor[k].f || {}))};
     fila.filter(o => o.w === SEMS[k]).forEach(o => aplica(e, o));
     const mudou = assina(e) !== assina(ests[k]);
@@ -280,9 +282,11 @@
     } catch(err){ if (!paraSinc(err)) poeSinc(false, err); }
   }
   if (SINC){
-    SEMS.forEach((w, k) => {                     // o que já estava marcado só neste celular sobe uma vez
-      const ch = "dt-emb3-subiu-" + BASE + "-" + w;
-      if (!ls.get(ch, false)){ if (assina(ests[k]) !== assina({})) fila.push({w, op: "junta", est: ests[k]}); ls.set(ch, true); }
+    /* NUNCA apagar o que foi marcado neste celular: se o que está aqui é diferente da última versão que veio do servidor
+       (marcou sem internet, ou com a sincronização desligada, ou num link antigo), sobe tudo e JUNTA com o servidor. */
+    SEMS.forEach((w, k) => {
+      const ult = ls.get(CH_SRV(w), null), aqui = assina(ests[k]);
+      if (aqui !== assina({}) && aqui !== ult) fila.push({w, op: "junta", est: JSON.parse(JSON.stringify(ests[k]))});
     });
     ls.set(CH_FILA, fila);
     setInterval(busca, 6000);
