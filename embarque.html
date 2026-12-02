@@ -166,9 +166,13 @@
   const LISTA = SEMANA ? dados.k : dados.l, CH = [], conta = {};
   LISTA.forEach((a, i) => { const n = norm(a[0]); conta[n] = (conta[n] || 0) + 1; CH[i] = conta[n] > 1 ? n + "#" + conta[n] : n; });   // nome repetido vira "nome#2"
   const BASE = hash([dados.t, dados.e || ""]);                  // van + lista (Rota, FAM, Cinema, avulsa…)
-  const CH_TIR = "dt-emb3-tirados-" + BASE;
-  const tirados = new Set(ls.get(CH_TIR, []).filter(n => CH.includes(n)));   // quem já não está mais no link some daqui
+  /* ✕: quem saiu só deste celular fica guardado aqui; quem saiu da lista no servidor fica escondido só nesta tela
+     (assim, se voltar pra lista pelo Editar, aparece de novo) */
+  const CH_TIR = "dt-emb4-tirados-" + BASE;
+  const tirados = new Set(ls.get(CH_TIR, []).filter(n => CH.includes(n)));
   ls.set(CH_TIR, [...tirados]);
+  try { Object.keys(localStorage).filter(k => k.startsWith("dt-emb3-tirados-")).forEach(k => localStorage.removeItem(k)); } catch(e){}
+  const tiradosTela = new Set();
   const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } };
   const ssGet = k => { try { return sessionStorage.getItem(k) || ""; } catch(e){ return ""; } };
   const PREF = SEMANA ? `dt-emb3-sem-${BASE}-` : "";
@@ -279,7 +283,7 @@
   const pegosDia = () => new Set(est.p[diaK()] || []);         // guarda nomes (CH[i])
   const naoVai = i => (est.f[CH[i]] || []).includes(diaK());
   const listaBase = () => (SEMANA ? (dados.d[diaK()] || []).map(i => ({i, a: dados.k[i]})) : dados.l.map((a, i) => ({i, a: [a[0], [a[1], a[2]].filter(Boolean).join(" · "), a[3]]})))
-    .filter(x => !tirados.has(CH[x.i]));
+    .filter(x => !tirados.has(CH[x.i]) && !tiradosTela.has(CH[x.i]));
   /* ordem que o motorista arrumou segurando e arrastando. Fica neste celular e vale pra TODOS os dias e semanas
      (mudou na terça, muda em todos). Guardada pelo nome, então pôr ou tirar alguém da lista não bagunça a ordem. */
   const nomeDe = i => CH[i];
@@ -413,7 +417,7 @@
     tirados.delete(tiraPend.n); ls.set(CH_TIR, [...tirados]); tiraPend = null; $("#desfaz").hidden = true; desenha();
   };
   async function confirmaTira(){
-    if (!tiraPend) return; const {nome, t} = tiraPend; clearTimeout(t); tiraPend = null; $("#desfaz").hidden = true;
+    if (!tiraPend) return; const {n, nome, t} = tiraPend; clearTimeout(t); tiraPend = null; $("#desfaz").hidden = true;
     const md = typeof dados.md === "string" ? dados.md : "", ev = md.startsWith("ev:") ? md.slice(3) : "";
     if (!md) return;
     const mot = /[#&]m=1\b/.test(location.hash) && lsGet("dt-mot-senha"), adm = !mot && (ssGet("dt-senha") || lsGet("dt-senha-lembrar"));
@@ -423,6 +427,7 @@
     try {
       const r = await (await fetch(API, {method: "POST", body: JSON.stringify(req)})).json();
       if (!r.ok) throw new Error(r.erro);
+      tiradosTela.add(n); tirados.delete(n); ls.set(CH_TIR, [...tirados]);   // saiu da lista de verdade: não precisa mais guardar aqui
       try { if (mot) localStorage.removeItem("dt-mot-cache"); } catch(e){}   // a Área dos motoristas busca a lista nova
     } catch(e){ $("#desfaz").hidden = false; $("#desfazTxt").textContent = `Sem internet: ${nome} saiu só deste celular.`; $("#desfazBt").hidden = true; setTimeout(() => { $("#desfaz").hidden = true; $("#desfazBt").hidden = false; }, 4000); }
   }
