@@ -20,7 +20,7 @@
   const MODOS = {
     semana: {aba: "📅 Rota da semana", titulo: "Rota da semana", semanal: true,
              dica: "Rota de todo dia, de <b>segunda a sexta</b>. Na tela da lista, as setas ‹ › (ou deslizar o dedo) trocam o dia. Cada dia começa todo verde."},
-    fam:    {aba: "🎓 FAM", titulo: "FAM", semanal: true,
+    fam:    {aba: "🎓 FAM", abaHtml: `<img class="aba-logo" src="img/fam.png" alt="FAM" width="72" height="18">`, titulo: "FAM", semanal: true,
              dica: "Turma da <b>FAM</b>, de segunda a sexta. As setas ‹ › trocam o dia; o <b>Não vai</b> marca quem avisou que não vai."},
     cinema: {aba: "🎬 Cinema", titulo: "Passeio do Cinema · 28/11", semanal: false,
              dica: "Toque na <b>foto do motorista</b> pra abrir a lista do cinema. Verde = falta pegar; pegou, toca e fica <b style=\"color:#d93025\">vermelho</b>."}
@@ -104,6 +104,8 @@
     .emb-abas button{flex:none;font:800 14px/1.15 var(--f-corpo);border:0;border-radius:11px;padding:10px 12px;background:transparent;color:var(--roxo);cursor:pointer;white-space:nowrap}
     .emb-abas .nova{border:1.5px dashed var(--roxo);background:#fff}
     .emb-nova{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .aba-logo{display:block;height:18px;width:auto}
+    [aria-selected=true] .aba-logo{background:#fff;border-radius:6px;padding:2px 4px;box-sizing:content-box;margin:-2px -4px}
     .emb-tipo{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}
     .emb-tipo label{display:flex;align-items:center;gap:6px;font:700 14px var(--f-corpo);border:1.5px solid var(--linha);border-radius:999px;padding:7px 12px;cursor:pointer;background:#fff}
     .emb-tipo label:has(input:checked){border-color:var(--roxo);background:var(--roxo-claro);color:var(--roxo)}
@@ -179,7 +181,7 @@
 
   function desenhaAbas(){
     const evs = Object.entries(listas.eventos).sort((a, b) => String(b[1].criado || "~").localeCompare(String(a[1].criado || "~")));
-    $("#embAbas").innerHTML = Object.entries(MODOS).filter(([k]) => info(k)).map(([k, m]) => `<button type="button" role="tab" data-m="${k}" aria-selected="${k === modo}">${m.aba}</button>`).join("")
+    $("#embAbas").innerHTML = Object.entries(MODOS).filter(([k]) => info(k)).map(([k, m]) => `<button type="button" role="tab" data-m="${k}" aria-selected="${k === modo}">${m.abaHtml || m.aba}</button>`).join("")
       + evs.map(([id, e]) => `<button type="button" role="tab" data-m="ev:${esc(id)}" aria-selected="${"ev:" + id === modo}">${icone(e)} ${esc(e.nome)}</button>`).join("")
       + `<button type="button" class="nova" data-nova="1">+ Nova lista</button>`;
     const sel = $("#embAbas [aria-selected=true]"), A = $("#embAbas");   // rola só a fileira de abas, não a página
