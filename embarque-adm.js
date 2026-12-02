@@ -25,7 +25,7 @@
     cinema: {aba: "🎬 Cinema", titulo: "Passeio do Cinema · 28/11", semanal: false,
              dica: "Toque na <b>foto do motorista</b> pra abrir a lista do cinema. Verde = falta pegar; pegou, toca e fica <b style=\"color:#d93025\">vermelho</b>."}
   };
-  let listas = {semana: {}, fam: {}, cinema: {}, eventos: {}, tokens: {}}, modo = "semana", editando = null, edDia = "seg", rascunho = {}, familias = [];
+  let listas = {semana: {}, fam: {}, cinema: {}, eventos: {}, tokens: {}}, modo = "semana", editando = null, edDia = "seg", rascunho = {}, original = {}, familias = [];
   try { const m = localStorage.getItem("dt-emb-modo"); if (m) modo = m; } catch(e){}
   const novosLocais = {};                                   // listas novas que ainda não têm nenhuma van salva
   const deServidor = r => ({semana: (r && r.semana) || {}, fam: (r && r.fam) || {}, cinema: (r && r.vans) || {}, eventos: Object.assign({}, novosLocais, (r && r.eventos) || {}), tokens: (r && r.tokens) || {}});
@@ -236,12 +236,15 @@
       return `<button type="button" data-d="${d}" aria-pressed="${d === edDia}">${nome.slice(0, 3).toUpperCase()} <small>${n || "–"}</small></button>`; }).join("");
   }
   function abreEditor(i){
-    editando = VANS[i]; rascunho = {}; edDia = "seg";
+    editando = VANS[i]; rascunho = {};
+    edDia = DIAS[Math.min(4, Math.max(0, new Date().getDay() - 1))][0];      // abre no dia de hoje (sábado/domingo: segunda/sexta)
+    if (new Date().getDay() === 0) edDia = "seg";
     const v = doModo()[editando.nome] || {};
     if (semanal()) DIAS.forEach(([d]) => rascunho[d] = paraTexto((v.dias || {})[d]));
+    original = Object.assign({}, rascunho);
     $("#embEd").hidden = false; $("#embErr").textContent = ""; $("#embOk").textContent = "";
     $("#embEdTit").textContent = `${info(modo).aba} – van ${editando.nome}`;
-    $("#embTxt").value = semanal() ? rascunho.seg : paraTexto(v.l);
+    $("#embTxt").value = semanal() ? rascunho[edDia] : paraTexto(v.l);
     desenhaDias(); desenhaImp();
     $("#embEd").scrollIntoView({behavior: "smooth", block: "start"}); $("#embTxt").focus({preventScroll: true});
   }
@@ -303,10 +306,24 @@
   $("#embSalvar").onclick = async () => {
     if (!editando) return;
     const b = $("#embSalvar"), txt = b.textContent;
-    let req, n;
+    let req, n, avisoTroca = [];
     if (!semanal()){ const l = deTexto($("#embTxt").value); n = l.length;
       req = evId(modo) ? {modo: "evento", evento: {id: evId(modo), nome: info(modo).titulo}, tio: editando.nome, lista: l} : {modo, tio: editando.nome, lista: l}; }
-    else { rascunho[edDia] = $("#embTxt").value; const dias = {}; DIAS.forEach(([d]) => dias[d] = deTexto(rascunho[d])); n = Object.values(dias).reduce((t, l) => t + l.length, 0); req = {modo, tio: editando.nome, dias}; }
+    else {
+      rascunho[edDia] = $("#embTxt").value;
+      /* trocou o nome (ou a referência) de alguém num dia: troca também nos dias que não foram mexidos */
+      const trocas = new Map();
+      DIAS.forEach(([d]) => { if (rascunho[d] === original[d]) return;
+        const a = deTexto(original[d]), novo = deTexto(rascunho[d]); if (a.length !== novo.length) return;
+        a.forEach((x, k) => { const y = novo[k];
+          if ((x[0] !== y[0] || x[1] !== y[1]) && !novo.some(z => nomeN(z[0]) === nomeN(x[0]) && z !== y)) trocas.set(nomeN(x[0]), {nome: y[0], ref: y[1], refVelha: x[1], de: x[0]}); }); });
+      const usadas = new Set();
+      if (trocas.size) DIAS.forEach(([d]) => { if (rascunho[d] !== original[d]) return;
+        const l = deTexto(rascunho[d]); let m = false;
+        l.forEach(x => { const k = nomeN(x[0]), t = trocas.get(k); if (t){ x[0] = t.nome; if (x[1] === t.refVelha) x[1] = t.ref; m = true; usadas.add(k); } });
+        if (m) rascunho[d] = paraTexto(l); });
+      avisoTroca = [...usadas].map(k => trocas.get(k)).filter(t => nomeN(t.de) !== nomeN(t.nome)).map(t => `${t.de} → ${t.nome}`);
+      const dias = {}; DIAS.forEach(([d]) => dias[d] = deTexto(rascunho[d])); n = Object.values(dias).reduce((t, l) => t + l.length, 0); req = {modo, tio: editando.nome, dias}; }
     if (!n && !confirm(`Apagar a lista da van ${editando.nome}?`)) return;
     b.disabled = true; b.textContent = "Salvando…"; $("#embErr").textContent = "";
     try {
@@ -314,7 +331,7 @@
       if (evId(modo)) delete novosLocais[evId(modo)];
       listas = deServidor(r); desenha();
       $("#embEd").hidden = true;
-      $("#embOk").textContent = n ? `✅ Lista da van ${editando.nome} salva. Toque na foto pra abrir.` : `Lista da van ${editando.nome} apagada.`;
+      $("#embOk").textContent = n ? `✅ Lista da van ${editando.nome} salva${avisoTroca.length ? ` (troquei em todos os dias: ${avisoTroca.join(", ")})` : ""}. Toque na foto pra abrir.` : `Lista da van ${editando.nome} apagada.`;
       editando = null;
     } catch(e){ $("#embErr").textContent = e.message || "Não consegui salvar. Confira a internet e tente de novo."; }
     b.disabled = false; b.textContent = txt;
