@@ -67,14 +67,15 @@ body{margin:0}
   (function(){
     const ls = {get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
                 set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} }};
+    const senhaAtual = () => ls.get("dt-mot-senha") || window.__dtMotSenha || "";
     window.DT_EMB_MOTORISTA = {
       ancora: document.getElementById("listas"),
       async carregar(){
-        const r = await DT.api("mot_listas", {senha: ls.get("dt-mot-senha") || ""});
+        const r = await DT.api("mot_listas", {senha: senhaAtual()});
         ls.set("dt-mot-cache", JSON.stringify(r)); return r;
       },
       async salvar(req){
-        const r = await DT.api("mot_salvar", {senha: ls.get("dt-mot-senha") || "", ...req});
+        const r = await DT.api("mot_salvar", {senha: senhaAtual(), ...req});
         ls.set("dt-mot-cache", JSON.stringify(r)); return r;
       }
     };
@@ -90,7 +91,7 @@ body{margin:0}
               set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} }};
 
   function mostraLogin(msg){ $("#painel").hidden = true; $("#fLogin").hidden = false; $("#loginErr").textContent = msg || ""; $("#senha").focus(); }
-  function sai(){ ls.set("dt-mot-senha", null); ls.set("dt-mot-cache", null); M.mostrar({}); }
+  function sai(){ window.__dtMotSenha = ""; ls.set("dt-mot-senha", null); ls.set("dt-mot-cache", null); M.mostrar({}); }
   async function carrega(){
     $("#fLogin").hidden = true; $("#painel").hidden = false;
     try { const c = JSON.parse(ls.get("dt-mot-cache") || "null"); if (c) M.mostrar(c); } catch(e){}   // mostra a última lista na hora
@@ -105,8 +106,8 @@ body{margin:0}
     e.preventDefault(); const s = $("#senha").value.trim(); $("#loginErr").textContent = "";
     if (!s){ $("#loginErr").textContent = "Digite a senha."; return; }
     const b = $("#fLogin button[type=submit]"); b.disabled = true; b.textContent = "Entrando…";
-    try { const r = await DT.api("mot_listas", {senha: s}); ls.set("dt-mot-senha", s); ls.set("dt-mot-cache", JSON.stringify(r)); $("#senha").value = ""; carrega(); }
-    catch(err){ $("#loginErr").textContent = err.codigo === "senha" ? "Senha errada." : (err.message || "Não consegui entrar. Confira a internet."); }
+    try { const r = await DT.api("mot_listas", {senha: s}); window.__dtMotSenha = s; ls.set("dt-mot-senha", s); ls.set("dt-mot-cache", JSON.stringify(r)); $("#senha").value = ""; M.mostrar(r); carrega(); }
+    catch(err){ $("#loginErr").textContent = err.codigo === "senha" ? "Senha errada. Confira com a Danni's (letras maiúsculas e minúsculas não importam)." : (err.message || "Não consegui entrar. Confira a internet."); }
     b.disabled = false; b.textContent = "Entrar";
   });
   $("#sair").onclick = () => { if (!confirm("Sair da Área dos motoristas neste celular?")) return; sai(); mostraLogin(); };
