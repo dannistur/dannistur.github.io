@@ -115,6 +115,7 @@
     .emb-nova input{flex:1;min-width:200px;font:16px var(--f-corpo);padding:10px 12px;border:1.5px solid var(--roxo);border-radius:12px}
     .emb-apaga{justify-self:start;color:#b3261e}
     .emb-apaga[hidden]{display:none}
+    .emb-apaga.armado{text-decoration:none;background:#d93025;color:#fff;border-radius:999px;padding:10px 14px;font-weight:800;white-space:normal;text-align:left}
     .emb-abas button[aria-selected="true"]{background:#fff;color:var(--roxo);box-shadow:0 2px 0 rgba(0,0,0,.08)}
     .emb-fotos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
     @media (max-width:520px){.emb-fotos{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -193,7 +194,7 @@
   function desenha(){
     garanteModo(); desenhaAbas();
     if (!info(modo)){ $("#embFotos").innerHTML = ""; $("#embDica").textContent = "Carregando…"; return; }   // lista criada antes: espera o servidor
-    $("#embApaga").hidden = !(info(modo).evento || modo === "cinema");
+    $("#embApaga").hidden = !(info(modo).evento || modo === "cinema"); desarma();
     $("#embDica").innerHTML = info(modo).dica + (MOT ? " Pra pôr ou tirar alguém, toque em <b>✏️ Editar</b>." : "");
     if (!MOT){
       const tot = VANS.reduce((t, v) => t + qtd(v), 0), com = VANS.filter(v => qtd(v)).length;
@@ -229,10 +230,18 @@
   });
   const salva = req => MOT ? MOT.salvar(req) : api("admin_embarque_salvar", {senha: window.__dtSenha, ...req});
   /* apagar lista que não usa mais (cinema ou lista avulsa) — Área Danni's e Área dos motoristas */
+  /* 2 toques: o 1º só pergunta (fica vermelho 6s), o 2º apaga — não depende do confirm() do navegador */
+  var armado = null, tArm = 0;
+  function desarma(){ clearTimeout(tArm); armado = null; const b = $("#embApaga"); if (!b) return; b.classList.remove("armado"); b.textContent = "🗑️ Apagar esta lista (não uso mais)"; }
   $("#embApaga").onclick = async () => {
     const cine = modo === "cinema", id = evId(modo), e = cine ? {nome: MODOS.cinema.titulo} : listas.eventos[id]; if (!e) return;
-    if (!confirm(`Apagar a lista "${e.nome}" de todas as vans? Ela some daqui e não dá pra desfazer.`)) return;
-    const b = $("#embApaga"); b.disabled = true; b.textContent = "Apagando…"; $("#embOk").textContent = "";
+    const b = $("#embApaga");
+    if (armado !== modo){
+      armado = modo; b.classList.add("armado"); b.textContent = `⚠️ Apagar "${e.nome}" de todas as vans? Toque de novo pra confirmar`;
+      clearTimeout(tArm); tArm = setTimeout(desarma, 6000); return;
+    }
+    clearTimeout(tArm); armado = null; b.classList.remove("armado");
+    b.disabled = true; b.textContent = "Apagando…"; $("#embOk").textContent = "";
     try {
       if (cine){ for (const tio of Object.keys(listas.cinema)) listas = deServidor(await salva({modo: "cinema", tio, lista: []})); }
       else { delete novosLocais[id]; listas = deServidor(await salva({modo: "evento", evento: {id}, apagarEvento: true})); }
@@ -326,7 +335,7 @@
     } catch(e){ $("#embErr").textContent = e.message || "Não consegui puxar agora."; }
     b.disabled = false; b.textContent = txt;
   };
-  const EMB_V = "16";
+  const EMB_V = "17";
   const avisa = (onde, extra) => { try { fetch(DT.API, {method: "POST", body: JSON.stringify(Object.assign({acao: "log_cliente", onde, v: EMB_V, area: MOT ? "mot" : "adm", modo, tio: editando && editando.nome, ua: navigator.userAgent.slice(0, 140)}, extra || {}))}).catch(() => {}); } catch(e){} };
   window.addEventListener("error", e => avisa("erro_js", {msg: String(e.message || "").slice(0, 200), linha: e.lineno}));
   window.addEventListener("unhandledrejection", e => avisa("erro_promessa", {msg: String((e.reason && e.reason.message) || e.reason || "").slice(0, 200)}));
