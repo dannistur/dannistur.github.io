@@ -36,14 +36,14 @@
   const P = (iv, ida, irmaos, volta) => ({iv, ida, volta: volta == null ? ida : volta, irmaos});   // volta só quando for diferente da ida
   const PRECOS = {
     educativa: P(250, 185, 460, 195), network: P(250, 185, 460, 195), proeducare: P(250, 185, 460, 195),
-    alkimim: P(250, 200, 440), franceschini: P(250, 200, 440),
+    alkimim: P(250, 200, 440, 195), franceschini: P(250, 200, 440, 195),
     candido: P(225, 185, 420),
     sabidinho: P(220, 185, 400), borboletinha: P(220, 185, 400), vito: P(220, 185, 400),
     crescendo: P(250, 200, 430), algodao: P(250, 200, 430), pio12: P(250, 200, 430),
-    sonho: P(230, 185, 400)
+    sonho: P(225, 185, 400)
   };
   /* Faculdade FAM: o preço depende do bairro de embarque (ida e volta) */
-  const FAM_UM_TRAJETO = 300;   // FAM só ida ou só volta: mesmo valor pra qualquer bairro
+  const FAM_UM_TRAJETO = 320;   // FAM só ida ou só volta: mesmo valor pra qualquer bairro
   const BAIRROS_FAM = [
     {preco: 370, bairros: ["Centro", "Jardim Makarenko", "Vila Miranda", "Jardim Marquisolo", "Casarão", "Parque Franceschini", "Planalto do Sol", "Ravanhani", "Parque da Floresta"]},
     {preco: 360, bairros: ["João Paulo II", "Consteca", "Voughan", "Jardim das Palmeiras", "Santa Madalena", "João de Vasconcellos", "Vila Yolanda", "Zilda Natel", "Portal do Lago"]}
