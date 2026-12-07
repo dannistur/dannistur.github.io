@@ -98,6 +98,7 @@
   .sub-logo{display:block;height:16px;width:auto;margin-top:4px;background:#fff;border-radius:6px;padding:3px 6px}
   .sinc{margin-top:6px;font:700 12.5px Figtree,system-ui,sans-serif;opacity:.85;text-align:center}
   .sinc.off{opacity:1;color:#ffd23f}
+  .aniv-hoje{grid-column:1/-1;background:linear-gradient(135deg,#fff6d6,#ffe3f1);border:2px solid #f3a9cf;border-radius:20px;padding:12px 16px;text-align:center;font:700 18px Kanit,system-ui,sans-serif;color:#5a2a4a}
   .pronto{grid-column:1/-1;background:#fff8d6;border:2px solid #f0c419;border-radius:20px;padding:14px 16px;text-align:center;font:800 20px Kanit,system-ui,sans-serif}
 </style>
 </head>
@@ -278,7 +279,8 @@
     if (!SINC || enviando || fila.length || document.visibilityState !== "visible") return;
     const v0 = versao;
     try {
-      const r = await chama("emb_marcas", {semanas: SEMS});
+      const r = await chama("emb_marcas", {semanas: SEMS, aniv: anivs === null});
+      if (Array.isArray(r.aniv)){ anivs = anivDa(r.aniv); if (anivs.size && !arr) desenha(); }
       if (versao !== v0 || enviando || fila.length) return;      // tocou enquanto buscava: vale o toque
       let mudou = false;
       SEMS.forEach((w, k) => { servidor[k] = r.m[w] || {p: {}, f: {}}; if (reconstroi(k)) mudou = true; });
@@ -297,6 +299,18 @@
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ envia(); busca(); } });
     window.addEventListener("online", envia);
     setTimeout(() => { fila.length ? envia() : busca(); }, 50);
+  }
+  /* 🎂 aniversário: o servidor manda os nomes completos (dos contratos) de quem faz anos hoje nesta van.
+     Bate com o nome da lista pelo primeiro nome (e o segundo, se a lista tiver). Só aparece hoje. */
+  let anivs = null;
+  const semAc = t => norm(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z ]/g, "").trim();
+  function anivDa(nomes){
+    const out = new Set(), bd = nomes.map(n => semAc(n).split(" ").filter(Boolean)).filter(p => p.length);
+    LISTA.forEach((a, i) => {
+      const l = semAc(a[0]).split(" ").filter(Boolean); if (!l.length) return;
+      if (bd.some(b => b[0] === l[0] && (l.length === 1 || l.slice(1).every(w => b.slice(1).some(x => x === w || (w.length >= 3 && x.startsWith(w))))))) out.add(CH[i]);
+    });
+    return out;
   }
   const diaK = () => SEMANA ? DIAS[pos % 5][0] : "x";
   const pegosDia = () => new Set(est.p[diaK()] || []);         // guarda nomes (CH[i])
@@ -348,13 +362,16 @@
       $("#bolinhas").innerHTML = DIAS.map(([k, n], i) => `<button type="button" data-dia="${w * 5 + i}" aria-current="${w * 5 + i === pos}"${diasComLista.includes(i) ? "" : " disabled"}>${n.slice(0, 3).toUpperCase()}</button>`).join("");
       $("#antes").disabled = !posicoes.some(p => p < pos); $("#depois").disabled = !posicoes.some(p => p > pos);
     }
+    const ehHoje = !SEMANA || iso(dataDo(pos)) === HOJE, bolo = x => ehHoje && anivs && anivs.has(CH[x.i]);
+    const aniv = lista.filter(bolo).map(x => x.a[0]);
     $("#lista").innerHTML = (!lista.length ? `<div class="vazio">Ninguém na lista deste dia.</div>` : "")
+      + (aniv.length ? `<div class="aniv-hoje">🎂 Hoje tem aniversário: <b>${aniv.map(esc).join("</b>, <b>")}</b>! Dá os parabéns 🎉</div>` : "")
       + (p === vao.length && vao.length ? `<div class="pronto">🎉 Todos pegos! Bora!</div>` : "")
       + lista.map((x, pos) => {
         const [nome, ref, tel] = x.a, foi = pegos.has(CH[x.i]), nv = naoVai(x.i);
         return `<button type="button" class="aluno${nv ? " naovai" : foi ? " pegou" : ""}" data-i="${x.i}" aria-pressed="${foi}">
           <span class="num">${pos + 1}</span>
-          <span class="txt"><span class="nome">${esc(nome)}</span><span class="esc">${esc(ref)}</span><span class="estado">${nv ? "✖ NÃO VAI" : foi ? "🔴 PEGOU ✔" : "🟢 FALTA PEGAR"}</span></span>
+          <span class="txt"><span class="nome">${bolo(x) ? "🎂 " : ""}${esc(nome)}</span><span class="esc">${esc(ref)}</span><span class="estado">${nv ? "✖ NÃO VAI" : foi ? "🔴 PEGOU ✔" : "🟢 FALTA PEGAR"}</span></span>
           <span class="acoes-a"><span class="falta" role="button" tabindex="0" data-f="${x.i}" aria-label="${nv ? `Desfazer: ${esc(nome)} vai sim` : `Marcar que ${esc(nome)} não vai`}">${nv ? "Desfazer" : "Não vai"}</span>${tel ? `<a class="tel" href="tel:+55${esc(tel)}" title="Ligar pro responsável" aria-label="Ligar pro responsável de ${esc(nome)}">📞</a>` : ""}</span>
           <span class="tira" role="button" tabindex="0" data-x="${x.i}" title="Tirar da lista" aria-label="Tirar ${esc(nome)} da lista">✕</span>
         </button>`;

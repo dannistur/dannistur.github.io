@@ -53,6 +53,8 @@ function doPost(e){
       case "emb_marcar":       return json_(embMarcar_(req));
       case "convite":          return json_(conviteVer_(req));
       case "admin_mensal":     admin_(req); return json_(mensLista_());
+      case "admin_frota":      admin_(req); return json_({ok:true, frota: frotaLe_()});
+      case "admin_frota_salvar": admin_(req); return json_(frotaSalva_(req));
       case "admin_mensal_marcar": admin_(req); return json_(mensMarca_(req));
       case "admin_convites":   admin_(req); return json_(convLista_());
       case "admin_convite_criar":    admin_(req); return json_(convCriar_(req));
@@ -444,7 +446,31 @@ function mudaStatus_(req){
 }
 
 /* ===================== aniversários (gatilho diário) ===================== */
+/* ===================== frota: vans por placa e vencimento dos documentos ===================== */
+function frotaLe_(){ try { const f = JSON.parse(cfg_("frota") || "[]"); return Array.isArray(f) ? f : []; } catch(e){ return []; } }
+function frotaSalva_(req){
+  const dt = v => /^\d{4}-\d\d-\d\d$/.test(String(v || "")) ? String(v) : "";
+  const f = (Array.isArray(req.frota) ? req.frota : []).slice(0, 20).map(v => ({
+    id: String(v.id || Utilities.getUuid().slice(0, 8)).replace(/[^a-z0-9-]/gi, "").slice(0, 12),
+    placa: limpa_(v.placa, 10).toUpperCase(), modelo: limpa_(v.modelo, 60), ano: limpa_(v.ano, 9),
+    tio: TIOS.indexOf(String(v.tio || "")) >= 0 ? String(v.tio) : "", obs: limpa_(v.obs, 300),
+    docs: (Array.isArray(v.docs) ? v.docs : []).slice(0, 15).map(d => ({nome: limpa_(d.nome, 60), venc: dt(d.venc), obs: limpa_(d.obs, 120)})).filter(d => d.nome)
+  })).filter(v => v.placa);
+  if (JSON.stringify(f).length > 45000) throw erro_("Muita coisa na frota. Diminua as observações.");
+  setCfg_("frota", JSON.stringify(f));
+  return {ok:true, frota: f};
+}
+/* avisa no WhatsApp do dono 30, 15, 7 e 1 dia antes de vencer, e no dia (roda junto com o aviso diário de aniversários) */
+function avisarFrota_(){
+  const hoje = Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd"), t0 = new Date(hoje + "T12:00:00").getTime(), L = [];
+  frotaLe_().forEach(v => (v.docs || []).forEach(d => {
+    if (!d.venc) return; const n = Math.round((new Date(d.venc + "T12:00:00").getTime() - t0) / 864e5);
+    if ([30, 15, 7, 1, 0].indexOf(n) >= 0) L.push(`• *${v.placa}*${v.tio ? ` (${v.tio})` : ""}: ${d.nome} ${n === 0 ? "*vence HOJE*" : n === 1 ? "vence *amanhã*" : `vence em ${n} dias`} (${fmt_(d.venc)})`);
+  }));
+  if (L.length) avisaDono_(`🚐 *Documentos da frota*\n${L.join("\n")}\n\nVer tudo: ${SITE}admin.html#frota`);
+}
 function avisarAniversariantes(){
+  try { avisarFrota_(); } catch(e){}
   const agora = new Date();
   const hoje = Utilities.formatDate(agora, FUSO, "MM-dd");
   const ano = Number(Utilities.formatDate(agora, FUSO, "yyyy"));
@@ -819,7 +845,26 @@ function embLeMarcas_(s, w){
 function embMarcas_(req){
   const s = embMarcaChave_(req), out = {};
   (Array.isArray(req.semanas) ? req.semanas : []).slice(0, 3).map(embSemanaOk_).filter(Boolean).forEach(w => out[w] = embLeMarcas_(s, w));
-  return {ok:true, m: out};
+  const r = {ok:true, m: out};
+  if (req.aniv){                                          // 🎂 quem faz aniversário hoje na van desta lista (só o nome)
+    const tk = embLe_("embarque_tokens"), k = Object.keys(tk).find(x => tk[x] === s) || "", tio = k.split("|").pop();
+    const mapa = anivHoje_(); r.aniv = (mapa[tio] || []).concat(mapa[""] || []);
+  }
+  return r;
+}
+/* aniversariantes de hoje por van: {"Tio Daniel": ["Davi Souza", …], "": [sem van definida]}. Guardado 6h no cache */
+function anivHoje_(){
+  const dia = Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd"), ch = "aniv_" + dia;
+  let cache = null; try { cache = CacheService.getScriptCache(); const c = cache.get(ch); if (c) return JSON.parse(c); } catch(e){}
+  const md = dia.slice(5), mapa = {};
+  const vals = aba_().getDataRange().getValues(); vals.shift();
+  vals.filter(l => l[0] !== "").map(obj_).forEach(f => {
+    if (f.status === STATUS.CANCELADO) return;
+    let alunos = [], vans = []; try { alunos = JSON.parse(f.alunos_json || "[]"); vans = JSON.parse(f.vans_json || "[]"); } catch(e){}
+    alunos.forEach((a, i) => { if (a.nasc && String(a.nasc).slice(5, 10) === md){ const t = vans[i] || ""; (mapa[t] = mapa[t] || []).push(String(a.nome || "").trim()); } });
+  });
+  try { if (cache) cache.put(ch, JSON.stringify(mapa), 21600); } catch(e){}
+  return mapa;
 }
 function embMarcar_(req){
   const s = embMarcaChave_(req), w = embSemanaOk_(req.semana); if (!w) throw erro_("Semana inválida.");

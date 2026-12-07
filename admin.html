@@ -96,6 +96,22 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 .mens-fil button[aria-selected=true]{background:var(--roxo);border-color:var(--roxo);color:#fff}
 #mensBusca{font:16px var(--f-corpo);padding:10px 12px;border:1.5px solid var(--linha);border-radius:12px;width:100%;min-width:0}
 .mens-lista{display:grid;gap:6px}
+.alunos-c{border:2px solid #b9d7f5}
+.alu-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.cart{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;border-radius:18px;padding:12px 14px;background:linear-gradient(135deg,#fff,#f6f0fb);border:2px solid #e3d3ee;box-shadow:0 3px 0 #e3d3ee}
+.cart.atr{border-color:#f2b8b5;box-shadow:0 3px 0 #f2b8b5;background:linear-gradient(135deg,#fff,#fff1f0)}
+.cart .ft{grid-row:span 3;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font:800 24px var(--f-titulo,Kanit),sans-serif;color:#fff;background:#7b3f98;overflow:hidden}
+.cart .ft img{width:100%;height:100%;object-fit:cover}
+.cart h4{margin:0;font-size:18px;line-height:1.15}
+.cart h4 small{font-size:13px;color:var(--tinta-2);font-weight:700}
+.cart .l{font-size:13.5px;color:var(--tinta-2);line-height:1.35}
+.cart .l b{color:var(--tinta)}
+.cart .st{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.cart .sel{font:800 12.5px var(--f-corpo);border-radius:999px;padding:4px 10px;background:#eee}
+.cart .sel.ok{background:#dff5e7;color:#137a3c}.cart .sel.falta{background:#fff3cd;color:#7a5a00}.cart .sel.atr{background:#fde2e0;color:#b3261e}
+.cart .st a,.cart .st button{font:700 12.5px var(--f-corpo);border-radius:999px;padding:6px 10px;border:1.5px solid var(--linha);background:#fff;color:var(--tinta);text-decoration:none;cursor:pointer;white-space:nowrap}
+.cart .st a.zap{background:#1fa855;border-color:#1fa855;color:#fff}
+.cart .bolo{position:absolute;right:10px;top:8px;font-size:22px}
 .mens-it{display:flex;align-items:center;gap:8px;border:1px solid var(--linha);border-radius:14px;padding:9px 10px;background:#fff}
 .mens-it.pago{background:#f3faf5;border-color:#bfe8cd}
 .mens-it .q{flex:1;min-width:0}
@@ -311,6 +327,13 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
         <p id="lembLogTxt"></p>
         <div class="lemb-lista" id="lembLog"></div>
       </div>
+    </details>
+    <details class="card cine-adm alunos-c" id="alunosC">
+      <summary><h3>🪪 Alunos</h3><span id="aluResumo">carregando…</span></summary>
+      <p class="dica" style="margin:0">A carteirinha de cada criança: escola, van, responsável e se a mensalidade do mês está paga. Procure pelo nome da criança.</p>
+      <input type="search" id="aluBusca" placeholder="Procurar pelo nome da criança" autocomplete="off">
+      <div class="mens-fil" id="aluFil" role="tablist"></div>
+      <div class="alu-lista" id="aluLista"></div>
     </details>
     <details class="card cine-adm mens" id="mensal">
       <summary><h3>💰 Mensalidades</h3><span id="mensResumo">carregando…</span></summary>
@@ -769,10 +792,11 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     const q = $("#mensBusca").value.trim().toLowerCase();
     const mostra = (mensFil === "falta" ? falta : mensFil === "pago" ? pagos : l)
       .filter(f => !q || f.responsavel.toLowerCase().includes(q) || f.alunos.some(a => a.nome.toLowerCase().includes(q)))
-      .sort((a, b) => a.responsavel.localeCompare(b.responsavel, "pt-BR"));
+      .sort((a, b) => ((a.alunos[0] || {}).nome || "").localeCompare((b.alunos[0] || {}).nome || "", "pt-BR"));
+    desenhaAlunos();
     $("#mensLista").innerHTML = mostra.length ? mostra.map(f => { const p = pagoEm(f, m), v = mesesDe(f);
-      return `<div class="mens-it${p ? " pago" : ""}"><span class="q"><b>${esc(f.responsavel)}</b><small>${esc(f.alunos.map(a => a.nome.split(" ")[0]).join(", "))} · ${R(v.valor)}${p ? ` · pago ${fmtData(p).slice(0, 5)}` : atrasado(m) ? ` · <span class="atr">atrasado</span>` : ""}</small></span>
-        <a class="zap" href="https://wa.me/${(d => d.length <= 11 ? "55" + d : d)(String(f.celular || "").replace(/\D/g, ""))}" target="_blank" rel="noopener" title="Abrir a conversa no WhatsApp" aria-label="WhatsApp de ${esc(f.responsavel)}">💬</a>
+      return `<div class="mens-it${p ? " pago" : ""}"><span class="q"><b>${esc(f.alunos.map(a => a.nome.split(" ").slice(0, 2).join(" ")).join(", "))}</b><small>${esc(f.responsavel)} · ${R(v.valor)}${p ? ` · pago ${fmtData(p).slice(0, 5)}` : atrasado(m) ? ` · <span class="atr">atrasado</span>` : ""}</small></span>
+        <a class="zap" href="${!p && atrasado(m) ? zapLink(f.celular, msgCobra(f, m)) : `https://wa.me/${(d => d.length <= 11 ? "55" + d : d)(String(f.celular || "").replace(/\D/g, ""))}`}" target="_blank" rel="noopener" title="${!p && atrasado(m) ? "Mandar lembrete no WhatsApp" : "Abrir a conversa no WhatsApp"}" aria-label="WhatsApp de ${esc(f.responsavel)}">💬</a>
         <button type="button" class="bt" data-mp="${esc(f.id)}">${p ? "✅ Pago" : "Marcar pago"}</button></div>`; }).join("")
       : `<p class="dica" style="margin:0;text-align:center">${mensFil === "falta" ? (l.length ? "🎉 Todo mundo pagou este mês!" : "Ninguém tem parcela neste mês.") : "Ninguém aqui."}</p>`;
   }
@@ -790,9 +814,48 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     try { const r = await api("admin_mensal_marcar", {senha, id, mes: m, pago}); mensPagos = r.pagos || {}; desenhaMensal(); }
     catch(err){ mensPagos = JSON.parse(antes); desenhaMensal(); $("#mensMsg").textContent = "Não salvou: " + (err.message || "confira a internet"); }
   });
+  /* ---------- 🪪 carteirinha de cada aluno (procura pelo nome da criança) ---------- */
+  const COR_TIO = {"Tio Daniel":"#2f6fd6","Tia Joyce":"#d6457a","Tio Luiz":"#1f9a6a","Tia Cintia":"#c77a12","Tio Thiago":"#6a4bc4","":"#7b3f98"};
+  const anosDe = n => { if (!/^\d{4}-\d\d-\d\d$/.test(n || "")) return null; const h = new Date(), [y, mm, d] = n.split("-").map(Number); let a = h.getFullYear() - y; if (h.getMonth() + 1 < mm || (h.getMonth() + 1 === mm && h.getDate() < d)) a--; return a; };
+  const ehAniv = n => { const h = new Date(); return /^\d{4}-\d\d-\d\d$/.test(n || "") && +n.slice(5, 7) === h.getMonth() + 1 && +n.slice(8, 10) === h.getDate(); };
+  const msgCobra = (f, m) => { const p = String(f.responsavel || "").trim().split(/\s+/)[0], v = mesesDe(f);
+    return `Oi, ${p}! Aqui é a Danni's Tur 🚐💜 Passando pra lembrar da mensalidade de ${nomeMes(m).split(" ")[0].toLowerCase()} do transporte ${f.alunos.length > 1 ? "das crianças" : `de ${f.alunos[0].nome.split(" ")[0]}`}${v ? `, no valor de R$ ${brl(v.valor)}` : ""}, que venceu dia 10. Se já pagou, pode desconsiderar. Obrigado!`; };
+  let aluFil = "todos";
+  function desenhaAlunos(){
+    if (!$("#aluLista")) return;
+    const m = mesHoje(), ativos = familias.filter(f => f.status !== "cancelado");
+    const todos = ativos.flatMap(f => f.alunos.map((a, i) => ({a, f, tio: (f.vans || [])[i] || ""})));
+    const est = x => { if (!mensPagos || !ST_PARCELA.includes(x.f.status)) return ""; const mm = mesesDe(x.f); if (!mm || m < mm.ini || m > mm.fim) return "";
+      return pagoEm(x.f, m) ? "ok" : atrasado(m) ? "atr" : "falta"; };
+    const atrs = todos.filter(x => est(x) === "atr").length;
+    $("#aluResumo").textContent = todos.length ? `${todos.length} ${todos.length === 1 ? "aluno" : "alunos"}${atrs ? ` · ${atrs} com mensalidade atrasada` : ""}` : "nenhum aluno ainda";
+    const tios = [...new Set(todos.map(x => x.tio).filter(Boolean))];
+    $("#aluFil").innerHTML = [["todos", `Todos ${todos.length}`], ...(atrs ? [["atr", `Atrasados ${atrs}`]] : []), ...tios.map(t => [t, t.replace(/^Ti[oa] /, "")])]
+      .map(([k, t]) => `<button type="button" role="tab" data-af="${esc(k)}" aria-selected="${aluFil === k}">${esc(t)}</button>`).join("");
+    const q = $("#aluBusca").value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), sa = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const l = todos.filter(x => aluFil === "todos" || (aluFil === "atr" ? est(x) === "atr" : x.tio === aluFil))
+      .filter(x => !q || sa(x.a.nome).includes(q) || sa(x.a.escola).includes(q) || sa(x.f.responsavel).includes(q))
+      .sort((x, y) => x.a.nome.localeCompare(y.a.nome, "pt-BR"));
+    const MAX = q ? 60 : 30;
+    $("#aluLista").innerHTML = l.slice(0, MAX).map(x => { const a = x.a, f = x.f, e = est(x), an = anosDe(a.nasc), v = mesesDe(f);
+      return `<div class="cart${e === "atr" ? " atr" : ""}">${ehAniv(a.nasc) ? '<span class="bolo" title="Faz aniversário hoje">🎂</span>' : ""}
+        <span class="ft" style="background:${COR_TIO[x.tio] || COR_TIO[""]}">${esc(a.nome.trim()[0] || "?")}</span>
+        <h4>${esc(a.nome)}${an != null ? ` <small>${an} anos</small>` : ""}</h4>
+        <span class="l">🏫 <b>${esc(a.escola || "—")}</b>${a.periodo ? ` · ${esc(a.periodo)}` : ""}${a.trajeto ? ` · ${esc(a.trajeto)}` : ""}</span>
+        <span class="l">🚐 ${x.tio ? `<b>${esc(x.tio)}</b>` : "van não definida"} · 👤 ${esc(f.responsavel)}</span>
+        <div class="st">${e ? `<span class="sel ${e}">${e === "ok" ? "✅ Pago" : e === "atr" ? "🔴 Atrasado" : "⏳ Falta pagar"} · ${nomeMes(m).split(" ")[0]}${v ? ` · R$ ${brl(v.valor)}` : ""}</span>` : ""}
+          ${f.celular ? `<a class="zap" href="${e === "atr" ? zapLink(f.celular, msgCobra(f, m)) : zapLink(f.celular, "")}" target="_blank" rel="noopener">${e === "atr" ? "📲 Cobrar" : "💬 WhatsApp"}</a><a href="tel:${esc(String(f.celular).replace(/\D/g, ""))}">📞 Ligar</a>` : ""}
+          <button type="button" data-af-abre="${esc(f.id)}">Contrato nº ${esc(f.id)}</button></div>
+      </div>`; }).join("") + (l.length > MAX ? `<p class="dica" style="grid-column:1/-1;text-align:center;margin:0">Mostrando ${MAX} de ${l.length}. Procure pelo nome pra achar mais rápido.</p>` : "")
+      + (!l.length ? `<p class="dica" style="grid-column:1/-1;text-align:center;margin:0">Ninguém com esse nome.</p>` : "");
+  }
+  $("#aluBusca").addEventListener("input", desenhaAlunos);
+  $("#aluFil").addEventListener("click", e => { const b = e.target.closest("[data-af]"); if (b){ aluFil = b.dataset.af; desenhaAlunos(); } });
+  $("#aluLista").addEventListener("click", e => { const b = e.target.closest("[data-af-abre]"); if (b) abrir(b.dataset.afAbre); });
   async function carregaMensal(){
+    desenhaAlunos();
     try { const r = await api("admin_mensal", {senha}); mensPagos = r.pagos || {}; desenhaMensal(); }
-    catch(e){ $("#mensResumo").textContent = "não consegui carregar"; }
+    catch(e){ $("#mensResumo").textContent = "não consegui carregar"; desenhaAlunos(); }
   }
 
   async function carregaLembrete(){
@@ -1265,5 +1328,6 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 <script src="locacao.js?v=3"></script>
 <script src="novo-contrato.js?v=1"></script>
 <script src="embarque-adm.js?v=21"></script>
+<script src="frota-adm.js?v=1"></script>
 </body>
 </html>
