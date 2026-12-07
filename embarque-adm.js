@@ -29,8 +29,13 @@
   let listas = {semana: {}, fam: {}, cinema: {}, eventos: {}, tokens: {}}, modo = "semana", editando = null, edDia = "seg", rascunho = {}, original = {}, familias = [];
   try { const m = localStorage.getItem("dt-emb-modo"); if (m) modo = m; } catch(e){}
   const novosLocais = {};                                   // listas novas que ainda não têm nenhuma van salva
-  const deServidor = r => ({semana: (r && r.semana) || {}, fam: (r && r.fam) || {}, cinema: (r && r.vans) || {}, eventos: Object.assign({}, novosLocais, (r && r.eventos) || {}), tokens: (r && r.tokens) || {}});
+  const deServidor = r => ({semana: (r && r.semana) || {}, fam: (r && r.fam) || {}, cinema: (r && r.vans) || {}, eventos: Object.assign({}, novosLocais, (r && r.eventos) || {}), tokens: (r && r.tokens) || {}, participa: (r && r.participa) || {}});
   const evId = m => /^ev:/.test(m) ? m.slice(3) : "";
+  /* quem participa de cada lista (ex.: FAM só Thiago e Cíntia). Sem escolha = todos os motoristas */
+  const quem = m => { const id = evId(m), nl = id && novosLocais[id], p = (nl && nl.participa) || ((listas.participa || {})[m]); return Array.isArray(p) && p.length ? p : null; };
+  const participa = (m, v) => { const p = quem(m); return !p || p.includes(v.nome); };
+  const chkVans = (nome, sel) => VANS.map(v => `<label class="emb-chk"><input type="checkbox" name="${nome}" value="${esc(v.nome)}"${!sel || sel.includes(v.nome) ? " checked" : ""}><img src="${v.foto}" alt="" loading="lazy">${esc(v.nome.replace(/^Ti[oa] /, ""))}</label>`).join("");
+  const marcados = nome => [...document.querySelectorAll(`input[name=${nome}]:checked`)].map(i => i.value);
   const temCinema = () => !carregado || Object.keys(listas.cinema || {}).length > 0;   // apagou o cinema: a aba some
   function info(m){
     if (m === "cinema" && !temCinema()) return null;
@@ -63,10 +68,19 @@
         <label><input type="radio" name="embTipo" value="semana"> 🔁 Toda semana</label>
         <label><input type="radio" name="embTipo" value="mes"> 🗓️ Só este mês</label>
       </div>
+      <div class="emb-quem-l"><b>Quem vai participar?</b><div class="emb-chks" id="embNovaQuem"></div></div>
       <button class="btn btn-pri" type="submit">Criar</button><button class="btn btn-link" type="button" id="embNovaX">Cancelar</button>
     </form>
     <p class="dica" id="embDica" style="margin:0"></p>
     <div class="emb-fotos" id="embFotos"></div>
+    <button class="btn btn-link emb-quem-bt" type="button" id="embQuemBt">👥 Escolher os motoristas desta lista</button>
+    <div class="emb-quem" id="embQuem" hidden>
+      <b>Quem participa desta lista?</b>
+      <p class="emb-ajuda" style="margin:0">Só os marcados aparecem aqui. Quem você desmarcar some da lista, mas os nomes que já estavam na van dele ficam guardados.</p>
+      <div class="emb-chks" id="embQuemL"></div>
+      <div class="emb-ed-bts"><button class="btn btn-pri" type="button" id="embQuemOk">Salvar</button><button class="btn btn-link" type="button" id="embQuemX">Cancelar</button></div>
+      <p class="msg-err" id="embQuemErr" role="alert"></p>
+    </div>
     <div class="emb-ed" id="embEd" hidden>
       <h4 id="embEdTit">Lista</h4>
       <div class="emb-dias" id="embDias"></div>
@@ -108,6 +122,15 @@
     .aba-logo{display:block;height:18px;width:auto}
     [aria-selected=true] .aba-logo{background:#fff;border-radius:6px;padding:2px 4px;box-sizing:content-box;margin:-2px -4px}
     .emb-tipo{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}
+    .emb-quem-l{flex-basis:100%;display:grid;gap:6px;font-size:14px}
+    .emb-chks{display:flex;gap:6px;flex-wrap:wrap}
+    .emb-adm .emb-chk{flex:none;width:auto;display:flex;align-items:center;justify-content:flex-start;gap:6px;font:800 14px var(--f-corpo);border:1.5px solid var(--linha);border-radius:999px;padding:4px 12px 4px 6px;margin:0;background:#fff;cursor:pointer}
+    .emb-adm .emb-chk img{flex:none;width:30px;height:30px;border-radius:50%;object-fit:cover}
+    .emb-adm .emb-chk input{flex:none;appearance:auto;-webkit-appearance:checkbox;width:20px;height:20px;min-width:0;padding:0;border:0;box-shadow:none;accent-color:#1fa855;margin:0}
+    .emb-chk:has(input:not(:checked)){opacity:.5}
+    .emb-quem{display:grid;gap:8px;background:#fff;border:2px solid #9fd6b4;border-radius:16px;padding:12px 14px}
+    .emb-quem[hidden],.emb-quem-bt[hidden]{display:none}
+    .emb-quem-bt{justify-self:start}
     .emb-tipo label{display:flex;align-items:center;gap:6px;font:700 14px var(--f-corpo);border:1.5px solid var(--linha);border-radius:999px;padding:7px 12px;cursor:pointer;background:#fff}
     .emb-tipo label:has(input:checked){border-color:var(--roxo);background:var(--roxo-claro);color:var(--roxo)}
     .emb-tipo input{accent-color:var(--roxo);margin:0}
@@ -197,10 +220,12 @@
     $("#embApaga").hidden = !(info(modo).evento || modo === "cinema"); desarma();
     $("#embDica").innerHTML = info(modo).dica + (MOT ? " Pra pôr ou tirar alguém, toque em <b>✏️ Editar</b>." : "");
     if (!MOT){
-      const tot = VANS.reduce((t, v) => t + qtd(v), 0), com = VANS.filter(v => qtd(v)).length;
-      $("#embResumo").textContent = tot ? `${tot} ${modo === "fam" || evId(modo) ? (tot === 1 ? "pessoa" : "pessoas") : (tot === 1 ? "criança" : "crianças")} · ${com} de ${VANS.length} vans` : "nenhuma lista ainda";
+      const vs = VANS.filter(v => participa(modo, v)), tot = vs.reduce((t, v) => t + qtd(v), 0), com = vs.filter(v => qtd(v)).length;
+      $("#embResumo").textContent = tot ? `${tot} ${modo === "fam" || evId(modo) ? (tot === 1 ? "pessoa" : "pessoas") : (tot === 1 ? "criança" : "crianças")} · ${com} de ${vs.length} vans` : "nenhuma lista ainda";
     }
+    const p = quem(modo); $("#embQuemBt").textContent = p ? `👥 Motoristas desta lista: ${p.map(t => t.replace(/^Ti[oa] /, "")).join(", ")} (trocar)` : "👥 Escolher os motoristas desta lista";
     $("#embFotos").innerHTML = VANS.map((v, i) => {
+      if (!participa(modo, v)) return "";
       const n = qtd(v), link = linkDe(v), m = info(modo);
       const msg = `🚐 ${m.titulo} (${v.nome}).\nAbra${m.semanal ? " todo dia: as setas ‹ › trocam o dia" : ""}. Pegou, toque no nome: fica vermelho. Tocou errado? Toque de novo.\n\n${link}`;
       return `<div class="emb-tio">
@@ -211,10 +236,10 @@
       </div>`;
     }).join("");
   }
-  const trocaModo = m => { modo = m; try { localStorage.setItem("dt-emb-modo", modo); } catch(e){} $("#embEd").hidden = true; editando = null; $("#embOk").textContent = ""; desenha(); };
+  const trocaModo = m => { modo = m; try { localStorage.setItem("dt-emb-modo", modo); } catch(e){} $("#embEd").hidden = true; $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; editando = null; $("#embOk").textContent = ""; desenha(); };
   $("#embAbas").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.nova){ $("#embNova").hidden = false; $("#embNovaNome").value = ""; const t = document.querySelector("input[name=embTipo][value=dia]"); if (t) t.checked = true; $("#embNovaNome").focus(); return; }
+    if (b.dataset.nova){ $("#embNova").hidden = false; $("#embNovaNome").value = ""; const t = document.querySelector("input[name=embTipo][value=dia]"); if (t) t.checked = true; $("#embNovaQuem").innerHTML = chkVans("embNovaQ"); $("#embNovaNome").focus(); return; }
     trocaModo(b.dataset.m);
   });
   $("#embNovaX").onclick = () => { $("#embNova").hidden = true; };
@@ -224,11 +249,26 @@
     if (!nome){ $("#embNovaNome").focus(); return; }
     const id = Date.now().toString(36);
     const tipo = (document.querySelector("input[name=embTipo]:checked") || {}).value || "dia";
-    novosLocais[id] = {nome, tipo, ate: tipo === "mes" ? mesAgora() : undefined, vans: {}, criado: new Date().toISOString()}; listas.eventos[id] = novosLocais[id];
+    const q = marcados("embNovaQ"); if (!q.length){ alert("Marque pelo menos um motorista."); return; }
+    novosLocais[id] = {nome, tipo, ate: tipo === "mes" ? mesAgora() : undefined, vans: {}, criado: new Date().toISOString(), participa: q.length < VANS.length ? q : undefined}; listas.eventos[id] = novosLocais[id];
     $("#embNova").hidden = true; trocaModo("ev:" + id);
     $("#embOk").textContent = `✅ Lista "${nome}" criada. Agora toque em ✏️ na van pra pôr os nomes e salvar.`;
   });
   const salva = req => MOT ? MOT.salvar(req) : api("admin_embarque_salvar", {senha: window.__dtSenha, ...req});
+  $("#embQuemBt").onclick = () => { $("#embQuemL").innerHTML = chkVans("embQ", quem(modo)); $("#embQuemErr").textContent = ""; $("#embQuem").hidden = false; $("#embQuemBt").hidden = true; };
+  $("#embQuemX").onclick = () => { $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; };
+  $("#embQuemOk").onclick = async () => {
+    const q = marcados("embQ"); if (!q.length){ $("#embQuemErr").textContent = "Marque pelo menos um motorista."; return; }
+    const lista = q.length < VANS.length ? q : [], id = evId(modo), b = $("#embQuemOk");
+    if (id && novosLocais[id]){ novosLocais[id].participa = lista.length ? lista : undefined; $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; desenha(); return; }   // lista nova, ainda só neste celular
+    b.disabled = true; b.textContent = "Salvando…"; $("#embQuemErr").textContent = "";
+    try {
+      listas = deServidor(await salva({modo: id ? "evento" : modo, md: modo, participa: lista, soParticipa: true}));
+      $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; desenha();
+      $("#embOk").textContent = lista.length ? `✅ Agora só aparecem: ${lista.join(", ")}.` : "✅ Agora aparecem todos os motoristas.";
+    } catch(e){ $("#embQuemErr").textContent = e.message || "Não consegui salvar. Confira a internet e tente de novo."; }
+    b.disabled = false; b.textContent = "Salvar";
+  };
   /* apagar lista que não usa mais (cinema ou lista avulsa) — Área Danni's e Área dos motoristas */
   /* 2 toques: o 1º só pergunta (fica vermelho 6s), o 2º apaga — não depende do confirm() do navegador */
   var armado = null, tArm = 0;
@@ -335,7 +375,7 @@
     } catch(e){ $("#embErr").textContent = e.message || "Não consegui puxar agora."; }
     b.disabled = false; b.textContent = txt;
   };
-  const EMB_V = "17";
+  const EMB_V = "18";
   const avisa = (onde, extra) => { try { fetch(DT.API, {method: "POST", body: JSON.stringify(Object.assign({acao: "log_cliente", onde, v: EMB_V, area: MOT ? "mot" : "adm", modo, tio: editando && editando.nome, ua: navigator.userAgent.slice(0, 140)}, extra || {}))}).catch(() => {}); } catch(e){} };
   window.addEventListener("error", e => avisa("erro_js", {msg: String(e.message || "").slice(0, 200), linha: e.lineno}));
   window.addEventListener("unhandledrejection", e => avisa("erro_promessa", {msg: String((e.reason && e.reason.message) || e.reason || "").slice(0, 200)}));
@@ -373,6 +413,7 @@
     b.disabled = true; b.textContent = "Salvando…"; $("#embErr").textContent = "";
     try {
       avisa("salvar_envio", {n});
+      const nl = evId(modo) && novosLocais[evId(modo)]; if (nl && nl.participa) Object.assign(req, {participa: nl.participa, md: modo});
       const r = await salva(req);
       avisa("salvar_ok", {n});
       if (evId(modo)) delete novosLocais[evId(modo)];

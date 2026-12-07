@@ -786,7 +786,7 @@ function embEventos_(){                                   // lista "só este mê
 }
 function embTudo_(){
   const t = {vans: embVans_(), semana: embSemana_(), fam: embFam_(), eventos: embEventos_()};
-  t.tokens = embTokens_(t); return t;
+  t.tokens = embTokens_(t); t.participa = embLe_("embarque_participa"); return t;
 }
 /* cada lista de cada van ganha um código secreto que vai no link da tela de embarque.
    Com ele, o "pegou" / "não vai" marcado num celular aparece nos outros que abriram o mesmo link. */
@@ -981,6 +981,7 @@ function embSalvarEvento_(req){
       const tk = embLe_("embarque_tokens"), props = PropertiesService.getScriptProperties();
       Object.keys(tk).filter(k => k.indexOf("ev:" + id + "|") === 0).forEach(k => { props.deleteProperty("em_" + tk[k] + "_x"); delete tk[k]; });
       setCfg_("embarque_tokens", JSON.stringify(tk));
+      const pa = embLe_("embarque_participa"); if (pa["ev:" + id]){ delete pa["ev:" + id]; setCfg_("embarque_participa", JSON.stringify(pa)); }
     }
     else if (req.tirar != null){
       const n = embNome_(req.tirar), tio = limpa_(req.tio, 40), x = v[id] && v[id].vans && v[id].vans[tio];
@@ -1013,7 +1014,20 @@ function embSalvarEvento_(req){
     return Object.assign({ok:true}, embTudo_());
   } finally { lock.releaseLock(); }
 }
+/* quem participa de cada lista (md = semana, fam, cinema ou ev:<id>): só esses motoristas aparecem nela. [] = todos */
+function embParticipa_(req){
+  const md = String(req.md || "");
+  if (!/^(semana|fam|cinema|ev:[a-z0-9]{1,20})$/i.test(md)) throw erro_("Lista inválida.");
+  const l = (Array.isArray(req.participa) ? req.participa : []).map(t => limpa_(t, 40)).filter((t, i, a) => TIOS.indexOf(t) >= 0 && a.indexOf(t) === i);
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const p = embLe_("embarque_participa");
+    if (l.length && l.length < TIOS.length) p[md] = l; else delete p[md];
+    setCfg_("embarque_participa", JSON.stringify(p));
+  } finally { lock.releaseLock(); }
+}
 function embSalvar_(req){
+  if (req.participa != null && req.md){ embParticipa_(req); if (req.soParticipa) return Object.assign({ok:true}, embTudo_()); }
   if (req.modo === "evento") return embSalvarEvento_(req);
   const tio = limpa_(req.tio, 40); if (!tio) throw erro_("Van sem nome.");
   const modo = EMB_CHAVES[req.modo] ? req.modo : "cinema", chave = EMB_CHAVES[modo], semana = modo !== "cinema";
