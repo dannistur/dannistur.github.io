@@ -40,7 +40,7 @@
     if (m === "semana") return null;
     const t = temNomes(m); return t.length ? t : null; };
   const participa = (m, v) => { const p = quem(m); return !p || p.includes(v.nome); };
-  const chkVans = (nome, sel) => VANS.map(v => `<label class="emb-chk"><input type="checkbox" name="${nome}" value="${esc(v.nome)}"${!sel || sel.includes(v.nome) ? " checked" : ""}><img src="${v.foto}" alt="" loading="lazy">${esc(v.nome.replace(/^Ti[oa] /, ""))}</label>`).join("");
+  const chkVans = (nome, sel) => VANS.map(v => `<label class="emb-chk"><input type="checkbox" name="${nome}" value="${esc(v.nome)}"${sel && sel.includes(v.nome) ? " checked" : ""}><img src="${v.foto}" alt="" loading="lazy">${esc(v.nome.replace(/^Ti[oa] /, ""))}</label>`).join("");
   const marcados = nome => [...document.querySelectorAll(`input[name=${nome}]:checked`)].map(i => i.value);
   const temCinema = () => !carregado || Object.keys(listas.cinema || {}).length > 0;   // apagou o cinema: a aba some
   function info(m){
@@ -74,7 +74,7 @@
         <label><input type="radio" name="embTipo" value="semana"> 🔁 Toda semana</label>
         <label><input type="radio" name="embTipo" value="mes"> 🗓️ Só este mês</label>
       </div>
-      <div class="emb-quem-l"><b>Quem vai participar?</b><div class="emb-chks" id="embNovaQuem"></div></div>
+      <div class="emb-quem-l"><b>Quem vai participar? Toque pra incluir:</b><div class="emb-chks" id="embNovaQuem"></div></div>
       <button class="btn btn-pri" type="submit">Criar</button><button class="btn btn-link" type="button" id="embNovaX">Cancelar</button>
     </form>
     <p class="dica" id="embDica" style="margin:0"></p>
@@ -245,7 +245,7 @@
   const trocaModo = m => { modo = m; try { localStorage.setItem("dt-emb-modo", modo); } catch(e){} $("#embEd").hidden = true; $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; editando = null; $("#embOk").textContent = ""; desenha(); };
   $("#embAbas").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.nova){ $("#embNova").hidden = false; $("#embNovaNome").value = ""; const t = document.querySelector("input[name=embTipo][value=dia]"); if (t) t.checked = true; $("#embNovaQuem").innerHTML = chkVans("embNovaQ"); $("#embNovaNome").focus(); return; }
+    if (b.dataset.nova){ $("#embNova").hidden = false; $("#embNovaNome").value = ""; const t = document.querySelector("input[name=embTipo][value=dia]"); if (t) t.checked = true; $("#embNovaQuem").innerHTML = chkVans("embNovaQ", []); $("#embNovaNome").focus(); return; }
     trocaModo(b.dataset.m);
   });
   $("#embNovaX").onclick = () => { $("#embNova").hidden = true; };
@@ -255,13 +255,13 @@
     if (!nome){ $("#embNovaNome").focus(); return; }
     const id = Date.now().toString(36);
     const tipo = (document.querySelector("input[name=embTipo]:checked") || {}).value || "dia";
-    const q = marcados("embNovaQ"); if (!q.length){ alert("Marque pelo menos um motorista."); return; }
+    const q = marcados("embNovaQ"); if (!q.length){ alert("Toque em pelo menos um motorista pra incluir na lista."); return; }
     novosLocais[id] = {nome, tipo, ate: tipo === "mes" ? mesAgora() : undefined, vans: {}, criado: new Date().toISOString(), participa: q}; listas.eventos[id] = novosLocais[id];
     $("#embNova").hidden = true; trocaModo("ev:" + id);
     $("#embOk").textContent = `✅ Lista "${nome}" criada. Agora toque em ✏️ na van pra pôr os nomes e salvar.`;
   });
   const salva = req => MOT ? MOT.salvar(req) : api("admin_embarque_salvar", {senha: window.__dtSenha, ...req});
-  $("#embQuemBt").onclick = () => { $("#embQuemL").innerHTML = chkVans("embQ", quem(modo)); $("#embQuemErr").textContent = ""; $("#embQuem").hidden = false; $("#embQuemBt").hidden = true; };
+  $("#embQuemBt").onclick = () => { $("#embQuemL").innerHTML = chkVans("embQ", quem(modo) || VANS.map(v => v.nome)); $("#embQuemErr").textContent = ""; $("#embQuem").hidden = false; $("#embQuemBt").hidden = true; };
   $("#embQuemX").onclick = () => { $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; };
   $("#embQuemOk").onclick = async () => {
     const q = marcados("embQ"); if (!q.length){ $("#embQuemErr").textContent = "Marque pelo menos um motorista."; return; }
@@ -381,7 +381,7 @@
     } catch(e){ $("#embErr").textContent = e.message || "Não consegui puxar agora."; }
     b.disabled = false; b.textContent = txt;
   };
-  const EMB_V = "19";
+  const EMB_V = "20";
   const avisa = (onde, extra) => { try { fetch(DT.API, {method: "POST", body: JSON.stringify(Object.assign({acao: "log_cliente", onde, v: EMB_V, area: MOT ? "mot" : "adm", modo, tio: editando && editando.nome, ua: navigator.userAgent.slice(0, 140)}, extra || {}))}).catch(() => {}); } catch(e){} };
   window.addEventListener("error", e => avisa("erro_js", {msg: String(e.message || "").slice(0, 200), linha: e.lineno}));
   window.addEventListener("unhandledrejection", e => avisa("erro_promessa", {msg: String((e.reason && e.reason.message) || e.reason || "").slice(0, 200)}));
