@@ -152,6 +152,11 @@
     .emb-tio{display:grid;justify-items:center;gap:6px;text-align:center;min-width:0}
     .emb-foto{position:relative;display:block;width:min(100%,104px);aspect-ratio:1;border-radius:50%;padding:4px;background:#1fa855;box-shadow:0 5px 0 #137a3c;text-decoration:none}
     .emb-mot-pg .emb-foto{width:min(100%,140px)}
+    .emb-fw{position:relative;display:block;width:min(100%,104px)}
+    .emb-mot-pg .emb-fw{width:min(100%,140px)}
+    .emb-adm .emb-fw .emb-foto{width:100%}
+    .emb-x{position:absolute;left:-4px;top:-2px;width:30px;height:30px;border-radius:50%;border:2px solid #fff;background:#d93025;color:#fff;font:900 14px/1 var(--f-corpo);padding:0;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);z-index:1}
+    .emb-mot-pg .emb-x{width:34px;height:34px;font-size:16px}
     .emb-foto.vazio{background:#c9bcc9;box-shadow:0 5px 0 #a597a5}
     .emb-foto img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;background:#fff}
     .emb-foto:active{transform:translateY(3px);box-shadow:0 2px 0 #137a3c}
@@ -235,8 +240,8 @@
       const n = qtd(v), link = linkDe(v), m = info(modo);
       const msg = `🚐 ${m.titulo} (${v.nome}).\nAbra${m.semanal ? " todo dia: as setas ‹ › trocam o dia" : ""}. Pegou, toque no nome: fica vermelho. Tocou errado? Toque de novo.\n\n${link}`;
       return `<div class="emb-tio">
-        <a class="emb-foto${n ? "" : " vazio"}" data-i="${i}" href="${link || "#"}" aria-label="${n ? `Abrir a lista da van ${esc(v.nome)} (${n})` : `Montar a lista da van ${esc(v.nome)}`}">
-          <img src="${v.foto}" alt="" loading="lazy"><span class="emb-n">${n || "+"}</span></a>
+        <span class="emb-fw"><a class="emb-foto${n ? "" : " vazio"}" data-i="${i}" href="${link || "#"}" aria-label="${n ? `Abrir a lista da van ${esc(v.nome)} (${n})` : `Montar a lista da van ${esc(v.nome)}`}">
+          <img src="${v.foto}" alt="" loading="lazy"><span class="emb-n">${n || "+"}</span></a><button type="button" class="emb-x" data-tira="${esc(v.nome)}" aria-label="Tirar ${esc(v.nome)} desta lista">✕</button></span>
         <b>${esc(v.nome)}</b>
         <span class="emb-mini">${link && !MOT ? `<a href="${v.fone ? zapLink(v.fone, msg) : "https://wa.me/?text=" + encodeURIComponent(msg)}" target="_blank" rel="noopener">📲 Mandar</a>` : ""}<button type="button" data-ed="${i}">✏️ ${MOT ? "Editar" : "Lista"}</button></span>
       </div>`;
@@ -261,6 +266,22 @@
     $("#embOk").textContent = `✅ Lista "${nome}" criada. Agora toque em ✏️ na van pra pôr os nomes e salvar.`;
   });
   const salva = req => MOT ? MOT.salvar(req) : api("admin_embarque_salvar", {senha: window.__dtSenha, ...req});
+  /* ✕ na foto: tira o motorista desta lista (pergunta antes). Os nomes da van dele ficam guardados */
+  $("#embFotos").addEventListener("click", async e => {
+    const x = e.target.closest("[data-tira]"); if (!x) return;
+    e.preventDefault();
+    const tio = x.dataset.tira, atual = quem(modo) || VANS.map(v => v.nome), resto = atual.filter(t => t !== tio);
+    if (!resto.length){ $("#embOk").textContent = `⚠️ ${tio} é o único motorista desta lista. Pra não usar mais a lista, toque em 🗑️ Apagar esta lista.`; return; }
+    const nm = (info(modo) || {}).titulo || "esta lista", n = qtd(VANS.find(v => v.nome === tio) || {nome: tio});
+    if (!confirm(`Tirar ${tio} da lista "${nm}"?${n ? `\n\nA lista da van ${tio.startsWith("Tia") ? "dela" : "dele"} (${n} ${n === 1 ? "nome" : "nomes"}) fica guardada: se incluir de novo, ela volta.` : ""}`)) return;
+    const id = evId(modo);
+    if (id && novosLocais[id]){ novosLocais[id].participa = resto; desenha(); $("#embOk").textContent = `✅ ${tio} saiu desta lista.`; return; }
+    x.disabled = true;
+    try {
+      listas = deServidor(await salva({modo: id ? "evento" : modo, md: modo, participa: resto, soParticipa: true}));
+      desenha(); $("#embOk").textContent = `✅ ${tio} saiu desta lista. Pra incluir de novo, toque em 👥 Motoristas desta lista.`;
+    } catch(err){ x.disabled = false; $("#embOk").textContent = "❌ " + (err.message || "Não consegui tirar agora. Confira a internet e tente de novo."); }
+  });
   $("#embQuemBt").onclick = () => { $("#embQuemL").innerHTML = chkVans("embQ", quem(modo) || VANS.map(v => v.nome)); $("#embQuemErr").textContent = ""; $("#embQuem").hidden = false; $("#embQuemBt").hidden = true; };
   $("#embQuemX").onclick = () => { $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; };
   $("#embQuemOk").onclick = async () => {
@@ -381,7 +402,7 @@
     } catch(e){ $("#embErr").textContent = e.message || "Não consegui puxar agora."; }
     b.disabled = false; b.textContent = txt;
   };
-  const EMB_V = "20";
+  const EMB_V = "21";
   const avisa = (onde, extra) => { try { fetch(DT.API, {method: "POST", body: JSON.stringify(Object.assign({acao: "log_cliente", onde, v: EMB_V, area: MOT ? "mot" : "adm", modo, tio: editando && editando.nome, ua: navigator.userAgent.slice(0, 140)}, extra || {}))}).catch(() => {}); } catch(e){} };
   window.addEventListener("error", e => avisa("erro_js", {msg: String(e.message || "").slice(0, 200), linha: e.lineno}));
   window.addEventListener("unhandledrejection", e => avisa("erro_promessa", {msg: String((e.reason && e.reason.message) || e.reason || "").slice(0, 200)}));
