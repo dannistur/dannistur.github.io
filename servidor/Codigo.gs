@@ -1014,7 +1014,7 @@ function embSalvarEvento_(req){
     return Object.assign({ok:true}, embTudo_());
   } finally { lock.releaseLock(); }
 }
-/* quem participa de cada lista (md = semana, fam, cinema ou ev:<id>): só esses motoristas aparecem nela. [] = todos */
+/* quem participa de cada lista (md = semana, fam, cinema ou ev:<id>): só esses motoristas aparecem nela. [] = volta ao padrão */
 function embParticipa_(req){
   const md = String(req.md || "");
   if (!/^(semana|fam|cinema|ev:[a-z0-9]{1,20})$/i.test(md)) throw erro_("Lista inválida.");
@@ -1022,7 +1022,7 @@ function embParticipa_(req){
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const p = embLe_("embarque_participa");
-    if (l.length && l.length < TIOS.length) p[md] = l; else delete p[md];
+    if (l.length) p[md] = l; else delete p[md];
     setCfg_("embarque_participa", JSON.stringify(p));
   } finally { lock.releaseLock(); }
 }

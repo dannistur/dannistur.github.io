@@ -32,7 +32,13 @@
   const deServidor = r => ({semana: (r && r.semana) || {}, fam: (r && r.fam) || {}, cinema: (r && r.vans) || {}, eventos: Object.assign({}, novosLocais, (r && r.eventos) || {}), tokens: (r && r.tokens) || {}, participa: (r && r.participa) || {}});
   const evId = m => /^ev:/.test(m) ? m.slice(3) : "";
   /* quem participa de cada lista (ex.: FAM só Thiago e Cíntia). Sem escolha = todos os motoristas */
-  const quem = m => { const id = evId(m), nl = id && novosLocais[id], p = (nl && nl.participa) || ((listas.participa || {})[m]); return Array.isArray(p) && p.length ? p : null; };
+  /* sem escolha salva: a Rota da semana mostra todos; as outras listas mostram só quem tem nomes nela */
+  const temNomes = m => { const id = evId(m), o = id ? ((listas.eventos[id] || {}).vans || {}) : (listas[m] || {});
+    return VANS.map(v => v.nome).filter(n => { const x = o[n]; return x && ((x.l && x.l.length) || (x.dias && Object.values(x.dias).some(l => l && l.length))); }); };
+  const quem = m => { const id = evId(m), nl = id && novosLocais[id], p = (nl && nl.participa) || ((listas.participa || {})[m]);
+    if (Array.isArray(p) && p.length) return p;
+    if (m === "semana") return null;
+    const t = temNomes(m); return t.length ? t : null; };
   const participa = (m, v) => { const p = quem(m); return !p || p.includes(v.nome); };
   const chkVans = (nome, sel) => VANS.map(v => `<label class="emb-chk"><input type="checkbox" name="${nome}" value="${esc(v.nome)}"${!sel || sel.includes(v.nome) ? " checked" : ""}><img src="${v.foto}" alt="" loading="lazy">${esc(v.nome.replace(/^Ti[oa] /, ""))}</label>`).join("");
   const marcados = nome => [...document.querySelectorAll(`input[name=${nome}]:checked`)].map(i => i.value);
@@ -250,7 +256,7 @@
     const id = Date.now().toString(36);
     const tipo = (document.querySelector("input[name=embTipo]:checked") || {}).value || "dia";
     const q = marcados("embNovaQ"); if (!q.length){ alert("Marque pelo menos um motorista."); return; }
-    novosLocais[id] = {nome, tipo, ate: tipo === "mes" ? mesAgora() : undefined, vans: {}, criado: new Date().toISOString(), participa: q.length < VANS.length ? q : undefined}; listas.eventos[id] = novosLocais[id];
+    novosLocais[id] = {nome, tipo, ate: tipo === "mes" ? mesAgora() : undefined, vans: {}, criado: new Date().toISOString(), participa: q}; listas.eventos[id] = novosLocais[id];
     $("#embNova").hidden = true; trocaModo("ev:" + id);
     $("#embOk").textContent = `✅ Lista "${nome}" criada. Agora toque em ✏️ na van pra pôr os nomes e salvar.`;
   });
@@ -259,13 +265,13 @@
   $("#embQuemX").onclick = () => { $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; };
   $("#embQuemOk").onclick = async () => {
     const q = marcados("embQ"); if (!q.length){ $("#embQuemErr").textContent = "Marque pelo menos um motorista."; return; }
-    const lista = q.length < VANS.length ? q : [], id = evId(modo), b = $("#embQuemOk");
+    const lista = q, id = evId(modo), b = $("#embQuemOk");
     if (id && novosLocais[id]){ novosLocais[id].participa = lista.length ? lista : undefined; $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; desenha(); return; }   // lista nova, ainda só neste celular
     b.disabled = true; b.textContent = "Salvando…"; $("#embQuemErr").textContent = "";
     try {
       listas = deServidor(await salva({modo: id ? "evento" : modo, md: modo, participa: lista, soParticipa: true}));
       $("#embQuem").hidden = true; $("#embQuemBt").hidden = false; desenha();
-      $("#embOk").textContent = lista.length ? `✅ Agora só aparecem: ${lista.join(", ")}.` : "✅ Agora aparecem todos os motoristas.";
+      $("#embOk").textContent = lista.length < VANS.length ? `✅ Agora só aparecem: ${lista.join(", ")}.` : "✅ Agora aparecem todos os motoristas.";
     } catch(e){ $("#embQuemErr").textContent = e.message || "Não consegui salvar. Confira a internet e tente de novo."; }
     b.disabled = false; b.textContent = "Salvar";
   };
@@ -375,7 +381,7 @@
     } catch(e){ $("#embErr").textContent = e.message || "Não consegui puxar agora."; }
     b.disabled = false; b.textContent = txt;
   };
-  const EMB_V = "18";
+  const EMB_V = "19";
   const avisa = (onde, extra) => { try { fetch(DT.API, {method: "POST", body: JSON.stringify(Object.assign({acao: "log_cliente", onde, v: EMB_V, area: MOT ? "mot" : "adm", modo, tio: editando && editando.nome, ua: navigator.userAgent.slice(0, 140)}, extra || {}))}).catch(() => {}); } catch(e){} };
   window.addEventListener("error", e => avisa("erro_js", {msg: String(e.message || "").slice(0, 200), linha: e.lineno}));
   window.addEventListener("unhandledrejection", e => avisa("erro_promessa", {msg: String((e.reason && e.reason.message) || e.reason || "").slice(0, 200)}));
