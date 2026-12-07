@@ -478,11 +478,11 @@ function avisarAniversariantes(){
   const hojeL = [];
   vals.filter(l => l[0] !== "").map(obj_).forEach(f => {
     if (f.status === STATUS.CANCELADO) return;
-    let alunos = []; try { alunos = JSON.parse(f.alunos_json || "[]"); } catch(e){}
-    alunos.forEach(a => {
+    let alunos = [], vans = []; try { alunos = JSON.parse(f.alunos_json || "[]"); vans = JSON.parse(f.vans_json || "[]"); } catch(e){}
+    alunos.forEach((a, i) => {
       if (!a.nasc || a.nasc.slice(5,10) !== hoje) return;
       const anos = ano - Number(a.nasc.slice(0,4));
-      hojeL.push(`• *${a.nome}* faz ${anos} ${anos===1?"ano":"anos"} – ${a.escola}\n   Responsável: ${f.responsavel} ${f.celular}`);
+      hojeL.push(`• *${a.nome}* faz ${anos} ${anos===1?"ano":"anos"} – ${a.escola}${vans[i] ? ` – 🚐 ${vans[i]}` : ""}\n   Responsável: ${f.responsavel} ${f.celular}`);
     });
   });
   if (!hojeL.length) return;

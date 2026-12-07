@@ -279,7 +279,7 @@
     if (!SINC || enviando || fila.length || document.visibilityState !== "visible") return;
     const v0 = versao;
     try {
-      const r = await chama("emb_marcas", {semanas: SEMS, aniv: anivs === null});
+      const r = await chama("emb_marcas", {semanas: SEMS});   // 🎂 desligado na lista: o aviso de aniversário vai pro WhatsApp do dono
       if (Array.isArray(r.aniv)){ anivs = anivDa(r.aniv); if (anivs.size && !arr) desenha(); }
       if (versao !== v0 || enviando || fila.length) return;      // tocou enquanto buscava: vale o toque
       let mudou = false;
