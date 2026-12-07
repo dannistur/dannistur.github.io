@@ -330,7 +330,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     </details>
     <details class="card cine-adm alunos-c" id="alunosC">
       <summary><h3>🪪 Alunos</h3><span id="aluResumo">carregando…</span></summary>
-      <p class="dica" style="margin:0">A carteirinha de cada criança: escola, van, responsável e se a mensalidade do mês está paga. Procure pelo nome da criança.</p>
+      <p class="dica" style="margin:0">A carteirinha de cada criança: escola, van, responsável e mensalidade. Procure pelo nome da criança.</p>
       <input type="search" id="aluBusca" placeholder="Procurar pelo nome da criança" autocomplete="off">
       <div class="mens-fil" id="aluFil" role="tablist"></div>
       <div class="alu-lista" id="aluLista"></div>
@@ -823,28 +823,25 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
   let aluFil = "todos";
   function desenhaAlunos(){
     if (!$("#aluLista")) return;
-    const m = mesHoje(), ativos = familias.filter(f => f.status !== "cancelado");
+    const ativos = familias.filter(f => f.status !== "cancelado");
     const todos = ativos.flatMap(f => f.alunos.map((a, i) => ({a, f, tio: (f.vans || [])[i] || ""})));
-    const est = x => { if (!mensPagos || !ST_PARCELA.includes(x.f.status)) return ""; const mm = mesesDe(x.f); if (!mm || m < mm.ini || m > mm.fim) return "";
-      return pagoEm(x.f, m) ? "ok" : atrasado(m) ? "atr" : "falta"; };
-    const atrs = todos.filter(x => est(x) === "atr").length;
-    $("#aluResumo").textContent = todos.length ? `${todos.length} ${todos.length === 1 ? "aluno" : "alunos"}${atrs ? ` · ${atrs} com mensalidade atrasada` : ""}` : "nenhum aluno ainda";
+    $("#aluResumo").textContent = todos.length ? `${todos.length} ${todos.length === 1 ? "aluno" : "alunos"}` : "nenhum aluno ainda";
     const tios = [...new Set(todos.map(x => x.tio).filter(Boolean))];
-    $("#aluFil").innerHTML = [["todos", `Todos ${todos.length}`], ...(atrs ? [["atr", `Atrasados ${atrs}`]] : []), ...tios.map(t => [t, t.replace(/^Ti[oa] /, "")])]
+    $("#aluFil").innerHTML = [["todos", `Todos ${todos.length}`], ...tios.map(t => [t, t.replace(/^Ti[oa] /, "")])]
       .map(([k, t]) => `<button type="button" role="tab" data-af="${esc(k)}" aria-selected="${aluFil === k}">${esc(t)}</button>`).join("");
     const q = $("#aluBusca").value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), sa = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    const l = todos.filter(x => aluFil === "todos" || (aluFil === "atr" ? est(x) === "atr" : x.tio === aluFil))
+    const l = todos.filter(x => aluFil === "todos" || x.tio === aluFil)
       .filter(x => !q || sa(x.a.nome).includes(q) || sa(x.a.escola).includes(q) || sa(x.f.responsavel).includes(q))
       .sort((x, y) => x.a.nome.localeCompare(y.a.nome, "pt-BR"));
     const MAX = q ? 60 : 30;
-    $("#aluLista").innerHTML = l.slice(0, MAX).map(x => { const a = x.a, f = x.f, e = est(x), an = anosDe(a.nasc), v = mesesDe(f);
-      return `<div class="cart${e === "atr" ? " atr" : ""}">${ehAniv(a.nasc) ? '<span class="bolo" title="Faz aniversário hoje">🎂</span>' : ""}
+    $("#aluLista").innerHTML = l.slice(0, MAX).map(x => { const a = x.a, f = x.f, an = anosDe(a.nasc), v = mesesDe(f);
+      return `<div class="cart">${ehAniv(a.nasc) ? '<span class="bolo" title="Faz aniversário hoje">🎂</span>' : ""}
         <span class="ft" style="background:${COR_TIO[x.tio] || COR_TIO[""]}">${esc(a.nome.trim()[0] || "?")}</span>
         <h4>${esc(a.nome)}${an != null ? ` <small>${an} anos</small>` : ""}</h4>
         <span class="l">🏫 <b>${esc(a.escola || "—")}</b>${a.periodo ? ` · ${esc(a.periodo)}` : ""}${a.trajeto ? ` · ${esc(a.trajeto)}` : ""}</span>
         <span class="l">🚐 ${x.tio ? `<b>${esc(x.tio)}</b>` : "van não definida"} · 👤 ${esc(f.responsavel)}</span>
-        <div class="st">${e ? `<span class="sel ${e}">${e === "ok" ? "✅ Pago" : e === "atr" ? "🔴 Atrasado" : "⏳ Falta pagar"} · ${nomeMes(m).split(" ")[0]}${v ? ` · R$ ${brl(v.valor)}` : ""}</span>` : ""}
-          ${f.celular ? `<a class="zap" href="${e === "atr" ? zapLink(f.celular, msgCobra(f, m)) : zapLink(f.celular, "")}" target="_blank" rel="noopener">${e === "atr" ? "📲 Cobrar" : "💬 WhatsApp"}</a><a href="tel:${esc(String(f.celular).replace(/\D/g, ""))}">📞 Ligar</a>` : ""}
+        <div class="st">${v ? `<span class="sel">💰 R$ ${brl(v.valor)}/mês${f.alunos.length > 1 ? " (família)" : ""}</span>` : ""}
+          ${f.celular ? `<a class="zap" href="${zapLink(f.celular, "")}" target="_blank" rel="noopener">💬 WhatsApp</a><a href="tel:${esc(String(f.celular).replace(/\D/g, ""))}">📞 Ligar</a>` : ""}
           <button type="button" data-af-abre="${esc(f.id)}">Contrato nº ${esc(f.id)}</button></div>
       </div>`; }).join("") + (l.length > MAX ? `<p class="dica" style="grid-column:1/-1;text-align:center;margin:0">Mostrando ${MAX} de ${l.length}. Procure pelo nome pra achar mais rápido.</p>` : "")
       + (!l.length ? `<p class="dica" style="grid-column:1/-1;text-align:center;margin:0">Ninguém com esse nome.</p>` : "");
