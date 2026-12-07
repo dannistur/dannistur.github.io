@@ -52,6 +52,29 @@ body{margin:0}
   .ma-c .bts a{font:800 14px var(--f-corpo);border-radius:999px;padding:9px 14px;border:1.5px solid var(--linha);background:#fff;color:var(--tinta);text-decoration:none}
   .ma-c .bts a.zap{background:#1fa855;border-color:#1fa855;color:#fff}
   .ma-c .bolo{position:absolute;right:10px;top:8px;font-size:22px}
+  .ma-c{cursor:pointer}
+  .ma-c .ver{grid-column:1/-1;font:700 13px var(--f-corpo);color:var(--tinta-2);text-align:right}
+  /* carteirinha grande (tela cheia, fácil de ler) */
+  .ma-big{position:fixed;inset:0;z-index:50;background:rgba(30,10,40,.55);display:grid;place-items:center;padding:14px;overflow:auto}
+  .ma-big[hidden]{display:none}
+  .ma-gc{position:relative;width:min(100%,520px);border-radius:26px;background:#fff;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+  .ma-gc .cab{display:flex;align-items:center;gap:14px;padding:22px 20px 18px;color:#fff}
+  .ma-gc .cab .ft{flex:none;width:74px;height:74px;border-radius:50%;display:grid;place-items:center;font:800 34px Kanit,sans-serif;background:rgba(255,255,255,.22);border:3px solid rgba(255,255,255,.7)}
+  .ma-gc .cab h2{margin:0;font:800 30px/1.1 Kanit,sans-serif}
+  .ma-gc .cab small{display:block;font:700 18px var(--f-corpo);opacity:.95;margin-top:4px}
+  .ma-gc .fecha{position:absolute;right:12px;top:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.25);color:#fff;font:900 22px var(--f-corpo);cursor:pointer}
+  .ma-gc .corpo{display:grid;gap:4px;padding:16px 20px 20px}
+  .ma-gc .lin{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:start;padding:10px 0;border-bottom:1.5px dashed #eadff0}
+  .ma-gc .lin:last-of-type{border-bottom:0}
+  .ma-gc .lin .i{font-size:26px;line-height:1}
+  .ma-gc .lin span{font:600 15px var(--f-corpo);color:var(--tinta-2)}
+  .ma-gc .lin b{display:block;font:800 22px/1.25 var(--f-corpo);color:var(--tinta)}
+  .ma-gc .lin b.ma-vn{display:flex;align-items:center;gap:10px}.ma-gc .ma-vn img{width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid #eadff0}
+  .ma-gc .gbts{display:grid;gap:10px;margin-top:10px}
+  .ma-gc .gbts a{display:flex;justify-content:center;align-items:center;gap:8px;font:800 21px var(--f-corpo);border-radius:18px;padding:16px;text-decoration:none;color:#fff;background:#1fa855;box-shadow:0 5px 0 #137a3c}
+  .ma-gc .gbts a.lig{background:#2f6fd6;box-shadow:0 5px 0 #1d4f9e}
+  .ma-gc .gbts a.lig2{background:#fff;color:var(--tinta);border:2px solid var(--linha);box-shadow:none;font-size:18px}
+  .ma-gc .parab{background:linear-gradient(135deg,#fff6d6,#ffe3f1);border:2px solid #f3a9cf;border-radius:16px;padding:10px 14px;font:800 19px Kanit,sans-serif;text-align:center;color:#5a2a4a}
 </style>
 </head>
 <body>
@@ -78,6 +101,7 @@ body{margin:0}
       <div class="ma-fil" id="maFil"></div>
       <div class="ma-lista" id="maLista"><p class="dica" style="margin:0">Digite o nome da criança ou toque num motorista.</p></div>
     </div>
+    <div class="ma-big" id="maBig" hidden role="dialog" aria-modal="true" aria-label="Carteirinha do aluno"></div>
     <div class="rodape"><span id="atual"></span><button type="button" id="sair">Sair deste celular</button></div>
   </section>
 </div>
@@ -127,15 +151,44 @@ body{margin:0}
     if (!q && !maTio){ $("#maLista").innerHTML = `<p class="dica" style="margin:0">${alunos.length ? "Digite o nome da criança ou toque num motorista." : "Ainda não tem alunos com contrato."}</p>`; return; }
     const l = alunos.filter(a => (!maTio || a.tio === maTio) && (!q || sa(a.n).includes(q) || sa(a.resp).includes(q) || sa(a.esc).includes(q)));
     const e = DT.esc;
-    $("#maLista").innerHTML = l.slice(0, 60).map(a => { const c = tel(a.cel);
-      return `<div class="ma-c">${a.aniv ? '<span class="bolo" title="Faz aniversário hoje">🎂</span>' : ""}
+    if (q.length < 3) maUltimoGrande = "";
+    if (l.length === 1 && q.length >= 3 && maUltimoGrande !== l[0].n + "|" + q){ maUltimoGrande = l[0].n + "|" + q; setTimeout(() => abreGrande(l[0]), 350); }
+    maMostrando = l;
+    $("#maLista").innerHTML = l.slice(0, 60).map((a, k) => { const c = tel(a.cel);
+      return `<div class="ma-c" data-k="${k}" role="button" tabindex="0" aria-label="Abrir a carteirinha de ${e(a.n)}">${a.aniv ? '<span class="bolo" title="Faz aniversário hoje">🎂</span>' : ""}
         <span class="ft" style="background:${COR[a.tio] || "#7b3f98"}">${e(a.n[0] || "?")}</span>
         <h4>${e(a.n)}${a.anos != null ? ` <small>${a.anos} anos</small>` : ""}</h4>
         <span class="l">🏫 <b>${e(a.esc || "—")}</b>${a.per ? ` · ${e(a.per)}` : ""}${a.traj ? ` · ${e(a.traj)}` : ""}</span>
         <span class="l">🚐 ${a.tio ? `<b>${e(a.tio)}</b>` : "van não definida"} · 👤 ${e(a.resp)}${a.f2 ? `<br>☎️ ${e(a.f2)}` : ""}</span>
         ${c ? `<div class="bts"><a class="zap" href="https://wa.me/${c.length <= 11 ? "55" + c : c}" target="_blank" rel="noopener">💬 WhatsApp</a><a href="tel:${c}">📞 Ligar ${e(DT.maskTel(c.slice(-11)))}</a></div>` : ""}
+        <span class="ver">toque pra ver grande ›</span>
       </div>`; }).join("") || `<p class="dica" style="margin:0">Ninguém com esse nome.</p>`;
   }
+  let maMostrando = [], maUltimoGrande = "";
+  const FOTO = {"Tio Daniel":"img/tio-daniel.jpg","Tia Joyce":"img/tia-joyce.jpg","Tio Luiz":"img/tio-luiz.jpg","Tia Cintia":"img/tia-cintia.jpg","Tio Thiago":"img/tio-thiago.jpg"};
+  function abreGrande(a){
+    const e = DT.esc, c = tel(a.cel), z = c ? (c.length <= 11 ? "55" + c : c) : "";
+    const outros = String(a.f2 || "").split(" · ").map(x => ({t: x, d: tel(x)})).filter(x => x.d);
+    $("#maBig").innerHTML = `<div class="ma-gc">
+      <div class="cab" style="background:${COR[a.tio] || "#7b3f98"}"><span class="ft">${e(a.n[0] || "?")}</span><div><h2>${e(a.n)}</h2>${a.anos != null ? `<small>${a.anos} anos</small>` : ""}</div>
+        <button type="button" class="fecha" id="maFecha" aria-label="Fechar">✕</button></div>
+      <div class="corpo">
+        ${a.aniv ? `<div class="parab">🎂 Hoje é aniversário! Dá os parabéns 🎉</div>` : ""}
+        <div class="lin"><span class="i">🏫</span><div><span>Escola</span><b>${e(a.esc || "—")}</b></div></div>
+        ${a.per || a.traj ? `<div class="lin"><span class="i">🕐</span><div><span>Período e trajeto</span><b>${[a.per, a.traj].filter(Boolean).map(e).join(" · ")}</b></div></div>` : ""}
+        <div class="lin"><span class="i">🚐</span><div><span>Van</span><b class="ma-vn">${a.tio ? `${FOTO[a.tio] ? `<img src="${FOTO[a.tio]}" alt="">` : ""}${e(a.tio)}` : "Não definida"}</b></div></div>
+        <div class="lin"><span class="i">👤</span><div><span>Responsável</span><b>${e(a.resp || "—")}</b>${c ? `<b style="font-size:20px;color:#2f6fd6">${e(DT.maskTel(c.slice(-11)))}</b>` : ""}</div></div>
+        <div class="gbts">${c ? `<a href="https://wa.me/${z}" target="_blank" rel="noopener">💬 Chamar no WhatsApp</a><a class="lig" href="tel:${c}">📞 Ligar pro responsável</a>` : ""}
+          ${outros.map(o => `<a class="lig2" href="tel:${o.d}">☎️ Ligar ${e(o.t)}</a>`).join("")}</div>
+      </div></div>`;
+    $("#maBig").hidden = false; document.body.style.overflow = "hidden";
+    try { history.pushState({ma: 1}, ""); } catch(err){}
+  }
+  const fechaGrande = (doVoltar) => { if ($("#maBig").hidden) return; $("#maBig").hidden = true; document.body.style.overflow = ""; if (doVoltar){ try { history.back(); } catch(err){} } };
+  $("#maBig").addEventListener("click", e => { if (e.target.id === "maBig" || e.target.closest("#maFecha")) fechaGrande(true); });
+  window.addEventListener("popstate", () => fechaGrande(false));   // botão "voltar" do celular fecha a carteirinha
+  document.addEventListener("keydown", e => { if (e.key === "Escape") fechaGrande(true); });
+  $("#maLista").addEventListener("click", e => { if (e.target.closest("a")) return; const c = e.target.closest(".ma-c[data-k]"); if (c && maMostrando[+c.dataset.k]) abreGrande(maMostrando[+c.dataset.k]); });
   $("#maBusca").addEventListener("input", maDesenha);
   $("#maFil").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (!b) return; maTio = maTio === b.dataset.t ? "" : b.dataset.t; maDesenha(); });
   async function carregaAlunos(){
