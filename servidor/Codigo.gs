@@ -849,12 +849,12 @@ function embMarcar_(req){
     Object.keys(e.p).forEach(d => { if (!e.p[d].length) delete e.p[d]; });
     e.em = agora_();
     props.setProperty("em_" + s + "_" + w, JSON.stringify(e).slice(0, 8500));
-    // semanas que já passaram somem (no domingo zera)
+    // semanas (e dias das listas de um dia) que já passaram somem; a que acabou de ser marcada fica
     if (w !== "x"){
       const hoje = new Date(Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd") + "T12:00:00"), dow = hoje.getDay();
       hoje.setDate(hoje.getDate() + (dow === 0 ? 1 : 1 - dow));
       const seg = Utilities.formatDate(hoje, FUSO, "yyyy-MM-dd");
-      props.getKeys().forEach(k => { const m = k.match(/^em_[a-f0-9]+_(\d{4}-\d\d-\d\d)$/); if (m && m[1] < seg) props.deleteProperty(k); });
+      props.getKeys().forEach(k => { const m = k.match(/^em_[a-f0-9]+_(\d{4}-\d\d-\d\d)$/); if (m && m[1] < seg && k !== "em_" + s + "_" + w) props.deleteProperty(k); });
     }
     const out = {}; out[w] = e; return {ok:true, m: out};
   } finally { lock.releaseLock(); }

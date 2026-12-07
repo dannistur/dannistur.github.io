@@ -50,7 +50,7 @@
     if (!e) return null;
     const sem = e.tipo === "semana" || e.tipo === "mes";
     const quando = e.tipo === "semana" ? "Vale <b>toda semana</b>, de segunda a sexta: cada dia tem a sua lista e as marcações zeram no domingo."
-      : e.tipo === "mes" ? `Vale <b>só em ${esc(mesNome(e.ate))}</b>, de segunda a sexta. Some sozinha quando o mês acabar.` : "Lista de <b>um dia só</b>.";
+      : e.tipo === "mes" ? `Vale <b>só em ${esc(mesNome(e.ate))}</b>, de segunda a sexta. Some sozinha quando o mês acabar.` : "Lista de <b>um dia só</b>: à meia-noite fica todo mundo verde de novo.";
     return {aba: icone(e) + " " + e.nome, titulo: e.nome, semanal: sem, evento: true,
             dica: `Lista <b>${esc(e.nome)}</b>. ${quando} Toque em <b>✏️</b> na van pra montar a lista dela; depois é só tocar na foto pra abrir.`};
   }

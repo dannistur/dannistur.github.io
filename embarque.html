@@ -187,7 +187,9 @@
   const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } };
   const ssGet = k => { try { return sessionStorage.getItem(k) || ""; } catch(e){ return ""; } };
   const PREF = SEMANA ? `dt-emb3-sem-${BASE}-` : "";
-  const CHAVES = SEMANA ? [PREF + iso(segDa(0)), PREF + iso(segDa(1))] : ["dt-emb3-" + BASE];
+  /* lista de um dia (Vito, passeio…): as marcações são do dia de hoje. À meia-noite começa tudo verde de novo */
+  const HOJE = iso(hoje);
+  const CHAVES = SEMANA ? [PREF + iso(segDa(0)), PREF + iso(segDa(1))] : ["dt-emb3-" + BASE + "-" + HOJE];
   /* traz o que estava marcado no jeito antigo (guardado pela posição na lista) */
   const VELHAS = SEMANA ? [0, 1].map(w => `dt-emb-sem-${hash([dados.t, dados.k.map(a => a[0])])}-` + iso(segDa(w))) : ["dt-embarque-" + hash([dados.t, dados.e, dados.l.map(a => a[0])])];
   const daVelha = e => { if (Array.isArray(e)) e = {p: {x: e}, f: {}};
@@ -195,12 +197,14 @@
     Object.entries(e.f || {}).forEach(([i, d]) => { if (CH[i]) f[CH[i]] = d; }); return {p, f}; };
   const ests = CHAVES.map((k, w) => {
     let e = ls.get(k, null);
+    if (!e && !SEMANA){ e = {p: {}, f: {}}; try { localStorage.removeItem("dt-emb3-" + BASE); localStorage.removeItem(VELHAS[w]); } catch(x){} }
     if (!e){ const v = ls.get(VELHAS[w], null); e = v ? daVelha(v) : {p: {}, f: {}}; if (v){ ls.set(k, e); try { localStorage.removeItem(VELHAS[w]); } catch(x){} } }
     e.p = e.p || {}; e.f = e.f || {}; return e;
   });
   if (SEMANA){                                                  // apaga as semanas que já passaram (no domingo zera)
     try { Object.keys(localStorage).forEach(k => { const m = k.match(/^dt-emb3?-sem-.+-(\d{4}-\d\d-\d\d)$/); if (m && m[1] < iso(segDa(0))) localStorage.removeItem(k); }); } catch(e){}
   }
+  try { Object.keys(localStorage).forEach(k => { const m = k.match(/^dt-emb3-(?!sem-|fila-|srv-|tirados-)[a-z0-9]+-(\d{4}-\d\d-\d\d)$/); if (m && m[1] < HOJE) localStorage.removeItem(k); }); } catch(e){}   // dias que já passaram
   let est = ests[sem()];
   const salva = () => { ests[sem()] = est; ls.set(CHAVES[sem()], est); };
 
@@ -210,7 +214,7 @@
   const API = "https://script.google.com/macros/s/AKfycbyHx9esXdbXC2xlKoavjhv3neJMw7M59cO9pm-rglWzvLLa5tPJrIEy3n4SOAsYFNuvIw/exec";
   const SINC_LIGADO = true;                       // marcações da mesma lista iguais em todos os celulares (revezar motorista, cobrir falta)
   let SINC = SINC_LIGADO && typeof dados.s === "string" && /^[a-f0-9]{16,20}$/.test(dados.s);
-  const SEMS = SEMANA ? [iso(segDa(0)), iso(segDa(1))] : ["x"];
+  const SEMS = SEMANA ? [iso(segDa(0)), iso(segDa(1))] : [HOJE];
   const CH_FILA = "dt-emb3-fila-" + BASE;
   let fila = SINC ? ls.get(CH_FILA, []).filter(o => o && SEMS.includes(o.w)) : [];
   const servidor = SEMS.map(() => null);
@@ -480,6 +484,11 @@
     est.p[diaK()] = [];
     salva(); desenha(); marcaSinc("zera", diaK(), "");
   };
+
+  /* virou o dia com a lista aberta (meia-noite): recarrega pra começar o dia novo todo verde */
+  const virouDia = () => { const d = new Date(); d.setHours(12, 0, 0, 0); if (iso(d) !== HOJE && !tiraPend) location.reload(); };
+  setInterval(virouDia, 30000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") virouDia(); });
 
   /* deixa a tela acesa enquanto a lista está aberta */
   let trava = null;
