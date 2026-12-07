@@ -37,6 +37,21 @@ body{margin:0}
 .dica{margin:0;color:var(--tinta-2);font-size:15px}
 .rodape{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--tinta-2)}
 .rodape button{font:700 14px var(--f-corpo);border:0;background:none;color:var(--roxo);text-decoration:underline;cursor:pointer;padding:8px 0}
+  .mot-alu{display:grid;gap:10px}
+  .mot-alu h3{margin:0;font-size:21px}.mot-alu h3 small{font-size:14px;color:var(--tinta-2);font-weight:700}
+  #maBusca{font:17px var(--f-corpo);padding:12px 14px;border:2px solid var(--linha);border-radius:14px;width:100%;min-width:0}
+  .ma-fil{display:flex;gap:6px;flex-wrap:wrap}
+  .ma-fil button{font:800 14px var(--f-corpo);border-radius:999px;padding:7px 14px;border:1.5px solid var(--linha);background:#fff;cursor:pointer}
+  .ma-fil button[aria-pressed=true]{background:var(--roxo,#6b2a7e);border-color:var(--roxo,#6b2a7e);color:#fff}
+  .ma-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+  .ma-c{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;border-radius:18px;padding:12px 14px;background:linear-gradient(135deg,#fff,#f6f0fb);border:2px solid #e3d3ee}
+  .ma-c .ft{grid-row:span 3;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font:800 22px Kanit,sans-serif;color:#fff}
+  .ma-c h4{margin:0;font-size:18px;line-height:1.15}.ma-c h4 small{font-size:13px;color:var(--tinta-2)}
+  .ma-c .l{font-size:14px;color:var(--tinta-2);line-height:1.35}.ma-c .l b{color:var(--tinta)}
+  .ma-c .bts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .ma-c .bts a{font:800 14px var(--f-corpo);border-radius:999px;padding:9px 14px;border:1.5px solid var(--linha);background:#fff;color:var(--tinta);text-decoration:none}
+  .ma-c .bts a.zap{background:#1fa855;border-color:#1fa855;color:#fff}
+  .ma-c .bolo{position:absolute;right:10px;top:8px;font-size:22px}
 </style>
 </head>
 <body>
@@ -57,6 +72,12 @@ body{margin:0}
 
   <section id="painel" hidden style="display:grid;gap:16px">
     <div id="listas"></div>
+    <div class="card mot-alu" id="motAlu">
+      <h3>🪪 Alunos <small>telefone dos pais</small></h3>
+      <input type="search" id="maBusca" placeholder="Nome da criança" autocomplete="off" enterkeyhint="search">
+      <div class="ma-fil" id="maFil"></div>
+      <div class="ma-lista" id="maLista"><p class="dica" style="margin:0">Digite o nome da criança ou toque num motorista.</p></div>
+    </div>
     <div class="rodape"><span id="atual"></span><button type="button" id="sair">Sair deste celular</button></div>
   </section>
 </div>
@@ -91,11 +112,41 @@ body{margin:0}
               set(k, v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch(e){} }};
 
   function mostraLogin(msg){ $("#painel").hidden = true; $("#fLogin").hidden = false; $("#loginErr").textContent = msg || ""; $("#senha").focus(); }
-  function sai(){ window.__dtMotSenha = ""; ls.set("dt-mot-senha", null); ls.set("dt-mot-cache", null); M.mostrar({}); }
+  function sai(){ window.__dtMotSenha = ""; ls.set("dt-mot-senha", null); ls.set("dt-mot-cache", null); ls.set("dt-mot-alunos", null); alunos = []; maDesenha(); M.mostrar({}); }
+
+  /* 🪪 carteirinhas: procurar a criança e ligar / chamar o pai no WhatsApp */
+  const COR = {"Tio Daniel":"#2f6fd6","Tia Joyce":"#d6457a","Tio Luiz":"#1f9a6a","Tia Cintia":"#c77a12","Tio Thiago":"#6a4bc4"};
+  let alunos = [], maTio = "";
+  try { alunos = JSON.parse(ls.get("dt-mot-alunos") || "[]") || []; } catch(e){}
+  const sa = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const tel = t => { const d = String(t || "").replace(/\D/g, ""); return d.length >= 10 ? d : ""; };
+  function maDesenha(){
+    const tios = [...new Set(alunos.map(a => a.tio).filter(Boolean))];
+    $("#maFil").innerHTML = tios.map(t => `<button type="button" data-t="${DT.esc(t)}" aria-pressed="${maTio === t}">${DT.esc(t.replace(/^Ti[oa] /, ""))}</button>`).join("");
+    const q = sa($("#maBusca").value.trim());
+    if (!q && !maTio){ $("#maLista").innerHTML = `<p class="dica" style="margin:0">${alunos.length ? "Digite o nome da criança ou toque num motorista." : "Ainda não tem alunos com contrato."}</p>`; return; }
+    const l = alunos.filter(a => (!maTio || a.tio === maTio) && (!q || sa(a.n).includes(q) || sa(a.resp).includes(q) || sa(a.esc).includes(q)));
+    const e = DT.esc;
+    $("#maLista").innerHTML = l.slice(0, 60).map(a => { const c = tel(a.cel);
+      return `<div class="ma-c">${a.aniv ? '<span class="bolo" title="Faz aniversário hoje">🎂</span>' : ""}
+        <span class="ft" style="background:${COR[a.tio] || "#7b3f98"}">${e(a.n[0] || "?")}</span>
+        <h4>${e(a.n)}${a.anos != null ? ` <small>${a.anos} anos</small>` : ""}</h4>
+        <span class="l">🏫 <b>${e(a.esc || "—")}</b>${a.per ? ` · ${e(a.per)}` : ""}${a.traj ? ` · ${e(a.traj)}` : ""}</span>
+        <span class="l">🚐 ${a.tio ? `<b>${e(a.tio)}</b>` : "van não definida"} · 👤 ${e(a.resp)}${a.f2 ? `<br>☎️ ${e(a.f2)}` : ""}</span>
+        ${c ? `<div class="bts"><a class="zap" href="https://wa.me/${c.length <= 11 ? "55" + c : c}" target="_blank" rel="noopener">💬 WhatsApp</a><a href="tel:${c}">📞 Ligar ${e(DT.maskTel(c.slice(-11)))}</a></div>` : ""}
+      </div>`; }).join("") || `<p class="dica" style="margin:0">Ninguém com esse nome.</p>`;
+  }
+  $("#maBusca").addEventListener("input", maDesenha);
+  $("#maFil").addEventListener("click", e => { const b = e.target.closest("[data-t]"); if (!b) return; maTio = maTio === b.dataset.t ? "" : b.dataset.t; maDesenha(); });
+  async function carregaAlunos(){
+    try { const r = await DT.api("mot_alunos", {senha: ls.get("dt-mot-senha") || window.__dtMotSenha || ""}); alunos = r.alunos || []; ls.set("dt-mot-alunos", JSON.stringify(alunos)); maDesenha(); } catch(e){}
+  }
+  maDesenha();
   async function carrega(){
     $("#fLogin").hidden = true; $("#painel").hidden = false;
     try { const c = JSON.parse(ls.get("dt-mot-cache") || "null"); if (c) M.mostrar(c); } catch(e){}   // mostra a última lista na hora
     $("#atual").textContent = "Atualizando…";
+    carregaAlunos();
     try { M.mostrar(await M.carregar()); $("#atual").textContent = "Listas atualizadas ✔"; }
     catch(err){
       if (err.codigo === "senha" || err.codigo === "sem_senha"){ sai(); mostraLogin(err.codigo === "senha" ? "A senha mudou. Peça a nova pra Danni's." : err.message); return; }

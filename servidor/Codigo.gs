@@ -46,6 +46,7 @@ function doPost(e){
       case "admin_embarque":   admin_(req); return json_(Object.assign({ok:true, temSenhaMot: !!cfg_("mot_senha_hash")}, embTudo_()));
       case "admin_mot_senha":  admin_(req); return json_(motDefineSenha_(req));
       case "mot_listas":       return json_(motListas_(req));
+      case "mot_alunos":       motConfere_(req); return json_(motAlunos_());
       case "mot_salvar":       motConfere_(req); return json_(embSalvar_(req));
       case "admin_embarque_salvar": admin_(req); return json_(embSalvar_(req));
       case "emb_marcas":       return json_(embMarcas_(req));
@@ -1113,6 +1114,24 @@ function motConfere_(req){
   if (motHash_(req.senha) !== h){ Utilities.sleep(1200); throw erro_("Senha errada.", "senha"); }
 }
 function motListas_(req){ motConfere_(req); return Object.assign({ok:true}, embTudo_()); }
+/* carteirinhas pros motoristas: só o que ajuda na rua (escola, van, responsável e telefones). Sem valores nem documentos */
+function motAlunos_(){
+  const hoje = Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd"), out = [];
+  const vals = aba_().getDataRange().getValues(); vals.shift();
+  vals.filter(l => l[0] !== "").map(obj_).forEach(f => {
+    if (f.status === STATUS.CANCELADO) return;
+    let alunos = [], vans = []; try { alunos = JSON.parse(f.alunos_json || "[]"); vans = JSON.parse(f.vans_json || "[]"); } catch(e){}
+    alunos.forEach((a, i) => {
+      let anos = null; const m = String(a.nasc || "").match(/^(\d{4})-(\d\d)-(\d\d)$/);
+      if (m){ anos = Number(hoje.slice(0, 4)) - Number(m[1]); if (hoje.slice(5) < m[2] + "-" + m[3]) anos--; }
+      out.push({n: String(a.nome || "").trim(), anos, esc: a.escola || "", per: a.periodo || "", traj: a.trajeto || "", tio: vans[i] || "",
+        resp: f.responsavel || "", cel: String(f.celular || ""), f2: [f.fone_casa, f.outro_fone].map(x => String(x || "").trim()).filter(Boolean).join(" · "),
+        aniv: !!m && hoje.slice(5) === m[2] + "-" + m[3]});
+    });
+  });
+  out.sort((x, y) => x.n.localeCompare(y.n, "pt-BR"));
+  return {ok:true, alunos: out};
+}
 function motDefineSenha_(req){
   const s = String(req.nova || "").trim();
   if (s.length < 4) throw erro_("A senha dos motoristas precisa ter pelo menos 4 letras ou números.");
