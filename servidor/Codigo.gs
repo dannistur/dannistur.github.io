@@ -56,6 +56,7 @@ function doPost(e){
       case "admin_mensal":     admin_(req); return json_(mensLista_());
       case "admin_frota":      admin_(req); return json_({ok:true, frota: frotaLe_()});
       case "admin_frota_salvar": admin_(req); return json_(frotaSalva_(req));
+      case "admin_frota_foto": admin_(req); return json_(frotaFoto_(req));
       case "admin_mensal_marcar": admin_(req); return json_(mensMarca_(req));
       case "admin_convites":   admin_(req); return json_(convLista_());
       case "admin_convite_criar":    admin_(req); return json_(convCriar_(req));
@@ -455,11 +456,57 @@ function frotaSalva_(req){
     id: String(v.id || Utilities.getUuid().slice(0, 8)).replace(/[^a-z0-9-]/gi, "").slice(0, 12),
     placa: limpa_(v.placa, 10).toUpperCase(), modelo: limpa_(v.modelo, 60), ano: limpa_(v.ano, 9),
     tio: TIOS.indexOf(String(v.tio || "")) >= 0 ? String(v.tio) : "", obs: limpa_(v.obs, 300),
-    docs: (Array.isArray(v.docs) ? v.docs : []).slice(0, 15).map(d => ({nome: limpa_(d.nome, 60), venc: dt(d.venc), obs: limpa_(d.obs, 120)})).filter(d => d.nome)
+    docs: (Array.isArray(v.docs) ? v.docs : []).slice(0, 15).map(d => ({nome: limpa_(d.nome, 60), venc: dt(d.venc), obs: limpa_(d.obs, 120),
+      foto: /^https:\/\/drive\.google\.com\/[\w\/?=&.-]+$/.test(String(d.foto || "")) ? String(d.foto) : ""})).filter(d => d.nome)
   })).filter(v => v.placa);
   if (JSON.stringify(f).length > 45000) throw erro_("Muita coisa na frota. Diminua as observações.");
   setCfg_("frota", JSON.stringify(f));
   return {ok:true, frota: f};
+}
+/* 📷 foto do documento: guarda no Drive (pasta da frota) e lê o texto com o leitor do Google Drive (grátis)
+   pra achar a data de vencimento. A pessoa confere antes de salvar */
+function frotaFoto_(req){
+  const m = String(req.img || "").match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/);
+  if (!m) throw erro_("Foto inválida. Tente de novo.");
+  const bytes = Utilities.base64Decode(m[2]); if (bytes.length > 7e6) throw erro_("Foto muito grande.");
+  const nome = [limpa_(req.placa, 10) || "van", limpa_(req.doc, 60) || "documento", Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd HH'h'mm")].join(" - ") + ".jpg";
+  const blob = Utilities.newBlob(bytes, m[1], nome);
+  const arq = pastaFrota_().createFile(blob);
+  let texto = ""; try { texto = ocr_(blob); } catch(e){ texto = ""; }
+  return Object.assign({ok:true, foto: arq.getUrl(), leu: texto.trim().length > 10}, leDatas_(texto));
+}
+function pastaFrota_(){
+  const nome = "Danni's Tur – Frota (documentos)", it = DriveApp.getFoldersByName(nome);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(nome);
+}
+function ocr_(blob){
+  const tok = ScriptApp.getOAuthToken(), bnd = "dtfrota" + Date.now(), H = {Authorization: "Bearer " + tok};
+  const meta = {name: "leitura-temporaria-" + Date.now(), mimeType: "application/vnd.google-apps.document"};
+  const ini = Utilities.newBlob("--" + bnd + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(meta) + "\r\n--" + bnd + "\r\nContent-Type: " + blob.getContentType() + "\r\n\r\n").getBytes();
+  const fim = Utilities.newBlob("\r\n--" + bnd + "--").getBytes();
+  const r = UrlFetchApp.fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&ocrLanguage=pt",
+    {method: "post", contentType: "multipart/related; boundary=" + bnd, payload: ini.concat(blob.getBytes()).concat(fim), headers: H, muteHttpExceptions: true});
+  const id = (JSON.parse(r.getContentText() || "{}") || {}).id; if (!id) throw new Error("ocr: " + r.getResponseCode() + " " + r.getContentText().slice(0, 200));
+  try { return UrlFetchApp.fetch("https://www.googleapis.com/drive/v3/files/" + id + "/export?mimeType=text/plain", {headers: H, muteHttpExceptions: true}).getContentText(); }
+  finally { try { DriveApp.getFileById(id).setTrashed(true); } catch(e){} }      // a cópia de texto é só pra ler: vai pra lixeira
+}
+/* acha as datas no texto e escolhe a mais provável de ser o vencimento (perto de "validade", "vencimento", "vigência", "até"…) */
+function leDatas_(texto){
+  const t = String(texto || ""), up = t.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), hoje = Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd");
+  const achadas = [], re = /(\d{2})\s?[\/.\-]\s?(\d{2})\s?[\/.\-]\s?(\d{4})/g; let x;
+  while ((x = re.exec(up))){
+    const d = +x[1], mm = +x[2], a = +x[3]; if (d < 1 || d > 31 || mm < 1 || mm > 12 || a < 1990 || a > 2045) continue;
+    const iso = a + "-" + ("0" + mm).slice(-2) + "-" + ("0" + d).slice(-2), antes = up.slice(Math.max(0, x.index - 45), x.index);
+    let p = iso >= hoje ? 3 : -4;
+    if (/(VALIDADE|VALIDO ATE|VALIDA ATE|VENCIMENTO|VENC\b|VIGENCIA|EXPIRA|ATE\b|PROXIMA)/.test(antes.slice(-30))) p += 10;
+    if (/(EMISSAO|EMITIDO|NASCIMENTO|NASC\b|1A HABILITACAO|HABILITACAO\b|DATA DA VISTORIA|INICIO|EXPEDICAO)/.test(antes.slice(-30))) p -= 8;
+    achadas.push({iso, p});
+  }
+  const unicas = [...new Set(achadas.map(a => a.iso))].sort();
+  const melhor = achadas.slice().sort((a, b) => b.p - a.p || (a.iso < b.iso ? 1 : -1))[0];
+  const pl = up.replace(/[^A-Z0-9\s:\-]/g, " ").match(/\b([A-Z]{3})\s?-?\s?(\d[A-Z0-9]\d{2})\b/);
+  const ex = up.match(/EXERCICIO\D{0,12}(20\d\d)/);
+  return {datas: unicas, sugestao: melhor && melhor.p > 0 ? melhor.iso : "", placa: pl ? pl[1] + pl[2] : "", exercicio: ex ? ex[1] : ""};
 }
 /* avisa no WhatsApp do dono 30, 15, 7 e 1 dia antes de vencer, e no dia (roda junto com o aviso diário de aniversários) */
 function avisarFrota_(){
