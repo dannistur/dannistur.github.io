@@ -279,7 +279,8 @@
     if (!SINC || enviando || fila.length || document.visibilityState !== "visible") return;
     const v0 = versao;
     try {
-      const r = await chama("emb_marcas", {semanas: SEMS});   // 🎂 desligado na lista: o aviso de aniversário vai pro WhatsApp do dono
+      const r = await chama("emb_marcas", {semanas: SEMS, lista: !conferiuLista});   // 🎂 desligado na lista: o aviso de aniversário vai pro WhatsApp do dono
+      if (!conferiuLista){ conferiuLista = true; atualizaLink(r.lista); }
       if (Array.isArray(r.aniv)){ anivs = anivDa(r.aniv); if (anivs.size && !arr) desenha(); }
       if (versao !== v0 || enviando || fila.length) return;      // tocou enquanto buscava: vale o toque
       let mudou = false;
@@ -313,6 +314,22 @@
     return out;
   }
   const diaK = () => SEMANA ? DIAS[pos % 5][0] : "x";
+  /* o link guarda a lista de quando foi mandado. Se o motorista incluiu ou tirou alguém depois,
+     troca a lista desta tela pela de agora (as marcações ficam, porque são guardadas pelo nome) */
+  let conferiuLista = false;
+  function atualizaLink(nova){
+    if (!nova || !(Array.isArray(nova.l) || (nova.k && nova.d))) return;
+    const agora = SEMANA ? JSON.stringify({k: dados.k, d: dados.d}) : JSON.stringify({l: dados.l});
+    const nv = nova.k ? JSON.stringify({k: nova.k, d: nova.d}) : JSON.stringify({l: nova.l});
+    if (agora === nv) return;
+    try { const t = +sessionStorage.getItem("dt-emb-atualizou") || 0; if (Date.now() - t < 15000) return; sessionStorage.setItem("dt-emb-atualizou", String(Date.now())); } catch(e){}
+    const d2 = Object.assign({}, dados); delete d2.k; delete d2.d; delete d2.l; Object.assign(d2, nova);
+    const bytes = new TextEncoder().encode(JSON.stringify(d2)); let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b));
+    const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const h = location.hash.replace(/([#&]d=)[^&]+/, "$1" + b64);
+    try { history.replaceState(null, "", location.pathname + location.search + h); } catch(e){}
+    location.reload();
+  }
   const pegosDia = () => new Set(est.p[diaK()] || []);         // guarda nomes (CH[i])
   const naoVai = i => (est.f[CH[i]] || []).includes(diaK());
   const listaBase = () => (SEMANA ? (dados.d[diaK()] || []).map(i => ({i, a: dados.k[i]})) : dados.l.map((a, i) => ({i, a: [a[0], [a[1], a[2]].filter(Boolean).join(" · "), a[3]]})))

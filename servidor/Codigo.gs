@@ -847,11 +847,29 @@ function embMarcas_(req){
   const s = embMarcaChave_(req), out = {};
   (Array.isArray(req.semanas) ? req.semanas : []).slice(0, 3).map(embSemanaOk_).filter(Boolean).forEach(w => out[w] = embLeMarcas_(s, w));
   const r = {ok:true, m: out};
+  if (req.lista) r.lista = embListaAtual_(s);
   if (req.aniv){                                          // 🎂 quem faz aniversário hoje na van desta lista (só o nome)
     const tk = embLe_("embarque_tokens"), k = Object.keys(tk).find(x => tk[x] === s) || "", tio = k.split("|").pop();
     const mapa = anivHoje_(); r.aniv = (mapa[tio] || []).concat(mapa[""] || []);
   }
   return r;
+}
+/* a lista como está AGORA no servidor, no mesmo formato do link (k/d na semanal, l na de um dia).
+   Assim um link antigo mostra quem foi incluído depois. null = não achei (lista apagada) */
+function embListaAtual_(s){
+  const tk = embLe_("embarque_tokens"), k = Object.keys(tk).find(x => tk[x] === s); if (!k) return null;
+  const i = k.lastIndexOf("|"), md = k.slice(0, i), tio = k.slice(i + 1);
+  let v = null;
+  if (md.indexOf("ev:") === 0){ const e = embLe_("embarque_eventos")[md.slice(3)]; v = e && e.vans && e.vans[tio]; }
+  else if (EMB_CHAVES[md]) v = embLe_(EMB_CHAVES[md])[tio];
+  if (!v) return null;
+  if (v.dias){
+    const kk = [], idx = {}, d = {};
+    ["seg","ter","qua","qui","sex"].forEach(dia => { const l = v.dias[dia]; if (!l || !l.length) return;
+      d[dia] = l.map(a => { const ch = a[0] + "|" + (a[1] || "") + "|" + (a[2] || ""); if (!(ch in idx)){ idx[ch] = kk.length; kk.push([a[0], a[1] || "", a[2] || ""]); } return idx[ch]; }); });
+    return kk.length ? {k: kk, d: d} : null;
+  }
+  return v.l && v.l.length ? {l: v.l.map(a => [a[0], a[1] || "", "", a[2] || ""])} : null;
 }
 /* aniversariantes de hoje por van: {"Tio Daniel": ["Davi Souza", …], "": [sem van definida]}. Guardado 6h no cache */
 function anivHoje_(){
