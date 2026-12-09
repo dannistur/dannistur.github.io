@@ -183,6 +183,8 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 .vans-abre small{color:var(--tinta-2)}
 .vans-abre > span:last-child{font-size:28px;color:var(--roxo)}
 .v-abas{display:flex;flex-wrap:wrap;gap:6px}
+.v-pref{display:grid;gap:6px;border:2px dashed #c9b3dc;border-radius:16px;padding:12px 14px;background:#fbf8fd}
+.v-pref small{color:var(--tinta-2)}
 .v-abas button{border:2px solid var(--linha);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .v-abas button[aria-selected="true"]{background:var(--roxo);border-color:var(--roxo);color:#fff}
 .v-abas button small{font-weight:600;opacity:.8}
@@ -388,6 +390,11 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
         <button class="btn btn-sec" type="button" id="vPdf">📄 PDF da lista de contatos</button>
       </div>
       <button class="btn btn-sec" type="button" id="vImprimirTodas">🖨️ Imprimir contatos de todas as vans (uma folha por van)</button>
+      <div class="v-pref">
+        <b>📋 Lista pra prefeitura</b>
+        <small>Todos os alunos numa lista só, separados por escola, com o contratante e o endereço completo.</small>
+        <div class="btns" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><button class="btn btn-sec" type="button" id="vPrefImp">🖨️ Imprimir</button><button class="btn btn-sec" type="button" id="vPrefPdf">📄 PDF</button></div>
+      </div>
       <p class="ok-msg" id="vMsg" role="status"></p>
     </div>
 
@@ -596,6 +603,49 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
       const arq = new File([blob], nome, {type: "application/pdf"});
       if (navigator.canShare && navigator.canShare({files: [arq]})) {
         try { await navigator.share({files: [arq], title: `Contatos – Van do ${t.nome}`}); $("#vMsg").textContent = "PDF pronto!"; }
+        catch(e){ if (e.name !== "AbortError") throw e; $("#vMsg").textContent = ""; }
+      } else {
+        const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 4000); $("#vMsg").textContent = `PDF baixado: ${nome}`;
+      }
+    } catch(e){ $("#vMsg").textContent = "Não consegui gerar o PDF. Tente o Imprimir e escolha “Salvar como PDF”."; }
+    finally { caixa.remove(); bt.disabled = false; }
+  };
+  /* 📋 lista pra prefeitura: todos os alunos, por escola, com o contratante e o endereço completo */
+  const endCompleto = f => [f.rua, f.bairro, [f.cidade, f.cep ? "CEP " + String(f.cep).replace(/^(\d{5})(\d{3})$/, "$1-$2") : ""].filter(Boolean).join(" – ")].map(x => String(x || "").trim()).filter(Boolean).join(", ");
+  function prefeituraHTML(){
+    const l = alunosVans().slice().sort((x, y) => (x.a.escola || "zzz").localeCompare(y.a.escola || "zzz", "pt-BR") || x.a.nome.localeCompare(y.a.nome, "pt-BR"));
+    const escolas = [...new Set(l.map(x => x.a.escola || "Escola não informada"))];
+    let n = 0;
+    const corpo = escolas.map(e => { const al = l.filter(x => (x.a.escola || "Escola não informada") === e);
+      return `<tr><td colspan="5" style="background:#efe7f6;font-weight:bold;color:#3f1142;padding:6px 8px">🏫 ${esc(e)} <span style="font-weight:normal;color:#555">(${al.length} aluno${al.length !== 1 ? "s" : ""})</span></td></tr>`
+        + al.map(x => `<tr><td style="text-align:center;color:#666">${++n}</td><td><b>${esc(x.a.nome)}</b></td><td>${esc(x.a.periodo || "")}</td><td>${esc(x.f.responsavel)}</td><td>${esc(endCompleto(x.f))}</td></tr>`).join(""); }).join("");
+    return {total: l.length, html: `<div style="font:12px Arial,sans-serif;color:#111;padding:6px 4px;-webkit-print-color-adjust:exact;print-color-adjust:exact">
+      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #712473;padding-bottom:6px;margin-bottom:8px">
+        <div><div style="font-size:19px;font-weight:bold;color:#3f1142">Relação de alunos transportados – 2027</div>
+        <div style="font-size:12px;color:#333">${esc(DT.CONTRATADO ? DT.CONTRATADO.razao : "Daniel Alves Gesualdo – ME")} (Danni's Tur) · CNPJ ${esc(DT.CONTRATADO ? DT.CONTRATADO.cnpj : "18.366.932/0001-18")}</div>
+        <div style="font-size:12px;color:#444">${l.length} aluno${l.length !== 1 ? "s" : ""} · ${escolas.length} escola${escolas.length !== 1 ? "s" : ""} · emitida em ${fmtData(hojeISO())}</div></div>
+        <img src="logo.png" style="height:42px" alt="">
+      </div>
+      <table style="width:100%;border-collapse:collapse" border="1" cellpadding="5" bordercolor="#bbb">
+        <tr style="background:#e9dcf3;color:#3f1142"><th style="width:26px">Nº</th><th>Aluno</th><th style="width:62px">Período</th><th>Contratante</th><th>Endereço completo</th></tr>${corpo}
+      </table></div>`};
+  }
+  $("#vPrefImp").onclick = () => { const p = prefeituraHTML(); if (!p.total){ $("#vMsg").textContent = "Ainda não tem aluno com contrato fechado."; return; } preparaImpressao(p.html); window.print(); };
+  $("#vPrefPdf").onclick = async () => {
+    const p = prefeituraHTML(); if (!p.total){ $("#vMsg").textContent = "Ainda não tem aluno com contrato fechado."; return; }
+    const bt = $("#vPrefPdf"); bt.disabled = true; $("#vMsg").textContent = "Gerando o PDF…";
+    const caixa = document.createElement("div");
+    caixa.style.cssText = "position:fixed;left:0;top:0;width:720px;background:#fff;z-index:-1;pointer-events:none";
+    caixa.innerHTML = p.html; document.body.appendChild(caixa);
+    try {
+      await DT.carregaPdfLib();
+      await Promise.all([...caixa.querySelectorAll("img")].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })).filter(Boolean));
+      const blob = await html2pdf().set({margin:[10,10,10,10], image:{type:"jpeg", quality:0.92}, html2canvas:{scale:2, backgroundColor:"#ffffff", scrollX:0, scrollY:0, x:0, y:0, windowWidth:760, width:720},
+        jsPDF:{unit:"mm", format:"a4", orientation:"portrait"}, pagebreak:{mode:["css"], avoid:["tr"]}}).from(caixa.firstElementChild).toPdf().output("blob");
+      const nome = "lista-alunos-prefeitura-2027.pdf", arq = new File([blob], nome, {type: "application/pdf"});
+      if (navigator.canShare && navigator.canShare({files: [arq]})) {
+        try { await navigator.share({files: [arq], title: "Relação de alunos – Danni's Tur 2027"}); $("#vMsg").textContent = "PDF pronto!"; }
         catch(e){ if (e.name !== "AbortError") throw e; $("#vMsg").textContent = ""; }
       } else {
         const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
