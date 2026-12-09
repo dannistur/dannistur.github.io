@@ -439,7 +439,8 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
             <button class="btn btn-sec" type="button" id="bSalvar">Só salvar (não libera)</button>
             <a class="btn btn-verde" id="bAssinar" href="#" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Assinar e preparar o contrato pronto</span></a>
             <p class="dica" id="bAssinarDica" hidden></p>
-            <button class="btn btn-zap" type="button" id="bPdf" hidden>📄 Mandar o contrato (PDF) no WhatsApp da família</button>
+            <a class="btn btn-zap" id="bZapPronto" href="#" target="_blank" rel="noopener" hidden>📲 Mandar o contrato no WhatsApp da família</a>
+            <button class="btn btn-sec" type="button" id="bPdf" hidden>📎 Mandar o arquivo PDF (você escolhe o contato)</button>
             <p class="dica" id="bPdfDica" hidden></p>
             <a class="btn btn-zap" id="bZap" href="#" target="_blank" rel="noopener" hidden>Avisar a família no WhatsApp</a>
             <button class="btn btn-sec" type="button" id="bCopiar" hidden>Copiar link do contrato</button>
@@ -1333,13 +1334,19 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 
   /* ---------- PDF do contrato pronto (aceite da família + assinatura da Danni's) no WhatsApp ---------- */
   let pdfPronto = null;   // {id, blob}
-  const msgPdf = f => `Olá, ${f.responsavel.split(" ")[0]}! 🚐💜 Segue o seu contrato do transporte escolar 2027 da Danni's Tur, com o seu aceite no app e a assinatura da Danni's. Guarde o arquivo.${f.ajusteInfo ? `\n\nComo combinamos, ajustamos o contrato: mensalidade de *R$ ${brl(num((f.valores||{}).mensalidade))}* (${(f.valores||{}).parcelas} parcelas).` : ""}\n\nSe estiver tudo certo, responde *ACEITO* por aqui. Bem-vindo à família Danni's!`;
+  // o "responde ACEITO" só vai quando a Danni's mudou o valor depois do aceite; no fluxo normal (tudo automático) não precisa
+  const fimMsg = f => f.ajusteInfo ? `\n\nComo combinamos, ajustamos o contrato: mensalidade de *R$ ${brl(num((f.valores||{}).mensalidade))}* (${(f.valores||{}).parcelas} parcelas). Se estiver tudo certo, responde *ACEITO* por aqui.\n\nBem-vindo à família Danni's!` : "\n\nBem-vindo à família Danni's! 💜";
+  const msgPdf = f => `Olá, ${f.responsavel.split(" ")[0]}! 🚐💜 Segue o seu contrato do transporte escolar 2027 da Danni's Tur, com o seu aceite no app e a assinatura da Danni's. Guarde o arquivo.${fimMsg(f)}`;
+  // direto na conversa da família (o WhatsApp não deixa site anexar arquivo sozinho, então vai o link da cópia em PDF)
+  const msgPronto = f => `Olá, ${f.responsavel.split(" ")[0]}! 🚐💜 Seu contrato do transporte escolar 2027 da Danni's Tur está pronto, com o seu aceite e a assinatura da Danni's.\n\nPra ver e baixar a sua cópia em PDF, abra o link e entre com o seu CPF e a data de nascimento do seu filho(a):\n${linkContrato(f)}${fimMsg(f)}`;
   const contratoPronto = f => f && f.aceiteValido && f.assinadoDannisEm && (f.status === "assinado_online" || f.status === "recebido");
   async function preparaPdf(){
-    const f = atual; $("#bPdf").hidden = !contratoPronto(f); $("#bPdfDica").hidden = true; if ($("#bPdf").hidden) return;
+    const f = atual; $("#bPdf").hidden = !contratoPronto(f); $("#bPdfDica").hidden = true;
+    $("#bZapPronto").hidden = $("#bPdf").hidden; if (!$("#bPdf").hidden) $("#bZapPronto").href = zapLink(f.celular, msgPronto(f));
+    if ($("#bPdf").hidden) return;
     if (pdfPronto && pdfPronto.id === f.id && pdfPronto.versao === f.versaoCodigo) return;
     const b = $("#bPdf"); b.disabled = true; b.textContent = "Preparando o PDF…";
-    try{ pdfPronto = {id: f.id, versao: f.versaoCodigo, blob: await DT.contratoPDF(comDannis(f), f.valores)}; b.textContent = "📄 Mandar o contrato (PDF) no WhatsApp da família"; }
+    try{ pdfPronto = {id: f.id, versao: f.versaoCodigo, blob: await DT.contratoPDF(comDannis(f), f.valores)}; b.textContent = "📎 Mandar o arquivo PDF (você escolhe o contato)"; }
     catch(e){ pdfPronto = null; b.textContent = "Tentar gerar o PDF de novo"; $("#bPdfDica").hidden = false;
       $("#bPdfDica").innerHTML = `Não consegui gerar o PDF agora${e && e.codigo === "pdf_prazo" ? " (demorou demais)" : ""}. Toque de novo, ou <button type="button" class="btn btn-link" id="bPdfImp" style="padding:0">abra o contrato pra imprimir ou salvar em PDF</button> (no iPhone: compartilhar › Salvar em Arquivos ou WhatsApp).`; }
     b.disabled = false;
@@ -1367,7 +1374,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
       const r = await api("admin_assinar_dannis", {senha, id: atual.id});
       Object.assign(atual, r.familia); window.__dtAtual = atual; const i = familias.findIndex(x=>x.id===atual.id); if (i>=0) familias[i] = atual;
       estado(); previa();
-      $("#dOk").textContent = comAceite ? "Assinado! O contrato está pronto: toque em “Mandar o contrato (PDF) no WhatsApp da família”." : "Assinado pela Danni's e enviado o link pra família aceitar" + (r.email ? " (WhatsApp e e-mail)." : " (WhatsApp).");
+      $("#dOk").textContent = comAceite ? "Assinado! O contrato está pronto: toque em “Mandar o contrato no WhatsApp da família”." : "Assinado pela Danni's e enviado o link pra família aceitar" + (r.email ? " (WhatsApp e e-mail)." : " (WhatsApp).");
     }catch(err){ $("#dOk").textContent = ""; $("#dErr").textContent = err.message; }
   });
 
