@@ -392,7 +392,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
       <button class="btn btn-sec" type="button" id="vImprimirTodas">🖨️ Imprimir contatos de todas as vans (uma folha por van)</button>
       <div class="v-pref">
         <b>📋 Lista pra prefeitura</b>
-        <small>Todos os alunos numa lista só, separados por escola, com o contratante e o endereço completo.</small>
+        <small>Todos os alunos numa lista só, separados por escola, com o contratante, o telefone e o endereço completo.</small>
         <div class="btns" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><button class="btn btn-sec" type="button" id="vPrefImp">🖨️ Imprimir</button><button class="btn btn-sec" type="button" id="vPrefPdf">📄 PDF</button></div>
       </div>
       <p class="ok-msg" id="vMsg" role="status"></p>
@@ -612,14 +612,15 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     finally { caixa.remove(); bt.disabled = false; }
   };
   /* 📋 lista pra prefeitura: todos os alunos, por escola, com o contratante e o endereço completo */
-  const endCompleto = f => [f.rua, f.bairro, [f.cidade, f.cep ? "CEP " + String(f.cep).replace(/^(\d{5})(\d{3})$/, "$1-$2") : ""].filter(Boolean).join(" – ")].map(x => String(x || "").trim()).filter(Boolean).join(", ");
+  const endCompleto = f => [f.rua, f.bairro, f.cidade].map(x => String(x || "").trim()).filter(Boolean).join(", ");
   function prefeituraHTML(){
     const l = alunosVans().slice().sort((x, y) => (x.a.escola || "zzz").localeCompare(y.a.escola || "zzz", "pt-BR") || x.a.nome.localeCompare(y.a.nome, "pt-BR"));
     const escolas = [...new Set(l.map(x => x.a.escola || "Escola não informada"))];
     let n = 0;
     const corpo = escolas.map(e => { const al = l.filter(x => (x.a.escola || "Escola não informada") === e);
-      return `<tr><td colspan="5" style="background:#efe7f6;font-weight:bold;color:#3f1142;padding:6px 8px">🏫 ${esc(e)} <span style="font-weight:normal;color:#555">(${al.length} aluno${al.length !== 1 ? "s" : ""})</span></td></tr>`
-        + al.map(x => `<tr><td style="text-align:center;color:#666">${++n}</td><td><b>${esc(x.a.nome)}</b></td><td>${esc(x.a.periodo || "")}</td><td>${esc(x.f.responsavel)}</td><td>${esc(endCompleto(x.f))}</td></tr>`).join(""); }).join("");
+      return `<tr><td colspan="6" style="background:#712473;color:#fff;font-weight:bold;font-size:13.5px;padding:7px 8px">🏫 ${esc(e)} <span style="font-weight:normal">(${al.length} aluno${al.length !== 1 ? "s" : ""})</span></td></tr>`
+        + `<tr style="background:#e9dcf3;color:#3f1142"><th style="width:26px">Nº</th><th>Aluno</th><th style="width:58px">Período</th><th>Contratante</th><th style="width:96px">Telefone</th><th>Endereço completo</th></tr>`
+        + al.map(x => `<tr><td style="text-align:center;color:#666">${++n}</td><td><b>${esc(x.a.nome)}</b></td><td>${esc(x.a.periodo || "")}</td><td>${esc(x.f.responsavel)}</td><td style="white-space:nowrap">${esc(DT.maskTel(String(x.f.celular || "").replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "")))}</td><td>${esc(endCompleto(x.f))}</td></tr>`).join(""); }).join("");
     return {total: l.length, html: `<div style="font:12px Arial,sans-serif;color:#111;padding:6px 4px;-webkit-print-color-adjust:exact;print-color-adjust:exact">
       <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #712473;padding-bottom:6px;margin-bottom:8px">
         <div><div style="font-size:19px;font-weight:bold;color:#3f1142">Relação de alunos transportados – 2027</div>
@@ -627,8 +628,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
         <div style="font-size:12px;color:#444">${l.length} aluno${l.length !== 1 ? "s" : ""} · ${escolas.length} escola${escolas.length !== 1 ? "s" : ""} · emitida em ${fmtData(hojeISO())}</div></div>
         <img src="logo.png" style="height:42px" alt="">
       </div>
-      <table style="width:100%;border-collapse:collapse" border="1" cellpadding="5" bordercolor="#bbb">
-        <tr style="background:#e9dcf3;color:#3f1142"><th style="width:26px">Nº</th><th>Aluno</th><th style="width:62px">Período</th><th>Contratante</th><th>Endereço completo</th></tr>${corpo}
+      <table style="width:100%;border-collapse:collapse" border="1" cellpadding="5" bordercolor="#bbb">${corpo}
       </table></div>`};
   }
   $("#vPrefImp").onclick = () => { const p = prefeituraHTML(); if (!p.total){ $("#vMsg").textContent = "Ainda não tem aluno com contrato fechado."; return; } preparaImpressao(p.html); window.print(); };
