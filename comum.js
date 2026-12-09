@@ -198,8 +198,14 @@
     if (window.html2pdf) return Promise.resolve();
     return new Promise((ok, erro) => { const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"; sc.onload = ok; sc.onerror = erro; document.head.appendChild(sc); });
   }
+  /* registro do passo a passo do PDF (sem dados pessoais): mostra onde travou, se travar */
+  const logPdf = (onde, msg) => { try { fetch(API, {method: "POST", body: JSON.stringify({acao: "log_cliente", onde, area: "pdf", modo: "contrato", msg: String(msg || "").slice(0, 200), ua: navigator.userAgent.slice(0, 140)})}).catch(() => {}); } catch(e){} };
+  const ehIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const comPrazo = (p, ms, nome) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error("demorou demais: " + nome), {codigo: "pdf_prazo"})), ms))]);
   async function contratoPDF(f, x){
-    await carregaPdfLib();
+    const t0 = Date.now(), passo = (onde, msg) => logPdf(onde, `${msg ? msg + " · " : ""}${Math.round((Date.now() - t0) / 100) / 10}s`);
+    passo("pdf_inicio", ehIOS ? "ios" : "");
+    try { await comPrazo(carregaPdfLib(), 20000, "biblioteca"); } catch(e){ passo("pdf_erro", "lib " + e.message); throw e; }
     const caixa = document.createElement("div");
     // fica no canto da tela, atrás do conteúdo (z-index negativo): longe da tela o gerador "fotografa" cortado
     caixa.style.cssText = "position:fixed;left:0;top:0;width:720px;background:#fff;z-index:-1;pointer-events:none";
@@ -210,12 +216,17 @@
     document.body.appendChild(caixa);
     try{
       const imgs = [...caixa.querySelectorAll("img")].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })).filter(Boolean);
-      await Promise.all(imgs);
-      const pdf = await html2pdf().set({margin:[10,12,10,12], image:{type:"jpeg", quality:0.92}, html2canvas:{scale:2, useCORS:true, backgroundColor:"#ffffff", scrollX:0, scrollY:0, x:0, y:0, windowWidth:760, width:720},
-        jsPDF:{unit:"mm", format:"a4", orientation:"portrait"}, pagebreak:{mode:["css"], avoid:[".ct-cl",".ct-ass","h4"]}}).from(caixa.firstElementChild).toPdf().get("pdf");
+      await Promise.race([Promise.all(imgs), new Promise(r => setTimeout(r, 6000))]);     // imagem que não carrega não trava o PDF
+      passo("pdf_imgs", "h=" + caixa.firstElementChild.scrollHeight);
+      // iPhone: escala menor (o Safari tem limite de tamanho de imagem e travava com 2x)
+      const pdf = await comPrazo(html2pdf().set({margin:[10,12,10,12], image:{type:"jpeg", quality:0.9}, html2canvas:{scale: ehIOS ? 1.5 : 2, useCORS:true, backgroundColor:"#ffffff", scrollX:0, scrollY:0, x:0, y:0, windowWidth:760, width:720},
+        jsPDF:{unit:"mm", format:"a4", orientation:"portrait"}, pagebreak:{mode:["css"], avoid:[".ct-cl",".ct-ass","h4"]}}).from(caixa.firstElementChild).toPdf().get("pdf"), 45000, "desenho");
+      passo("pdf_desenho");
       if (f.aceiteValido && f.aceiteEm) paginaRegistro(pdf, f);
-      return pdf.output("blob");
-    } finally { caixa.remove(); }
+      const blob = pdf.output("blob"); passo("pdf_ok", Math.round(blob.size / 1024) + "KB");
+      return blob;
+    } catch(e){ passo("pdf_erro", e.message); throw e; }
+    finally { caixa.remove(); }
   }
   /* página final do PDF: registro do aceite eletrônico (texto de verdade, dá pra copiar e pesquisar) */
   function paginaRegistro(pdf, f){

@@ -470,7 +470,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 
 <div id="printArea"></div>
 
-<script src="comum.js?v=21"></script>
+<script src="comum.js?v=22"></script>
 <script src="cartao.js?v=1"></script>
 <script>
 (function(){
@@ -1340,9 +1340,11 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     if (pdfPronto && pdfPronto.id === f.id && pdfPronto.versao === f.versaoCodigo) return;
     const b = $("#bPdf"); b.disabled = true; b.textContent = "Preparando o PDF…";
     try{ pdfPronto = {id: f.id, versao: f.versaoCodigo, blob: await DT.contratoPDF(comDannis(f), f.valores)}; b.textContent = "📄 Mandar o contrato (PDF) no WhatsApp da família"; }
-    catch(e){ pdfPronto = null; b.textContent = "Tentar gerar o PDF de novo"; $("#bPdfDica").hidden = false; $("#bPdfDica").textContent = "Não consegui gerar o PDF agora. Confira a internet e toque de novo."; }
+    catch(e){ pdfPronto = null; b.textContent = "Tentar gerar o PDF de novo"; $("#bPdfDica").hidden = false;
+      $("#bPdfDica").innerHTML = `Não consegui gerar o PDF agora${e && e.codigo === "pdf_prazo" ? " (demorou demais)" : ""}. Toque de novo, ou <button type="button" class="btn btn-link" id="bPdfImp" style="padding:0">abra o contrato pra imprimir ou salvar em PDF</button> (no iPhone: compartilhar › Salvar em Arquivos ou WhatsApp).`; }
     b.disabled = false;
   }
+  document.addEventListener("click", e => { if (e.target && e.target.id === "bPdfImp" && atual){ preparaImpressao(DT.contratoHTML(comDannis(atual), atual.valores)); window.print(); } });
   $("#bPdf").addEventListener("click", async () => {
     const f = atual; if (!pdfPronto || pdfPronto.id !== f.id || pdfPronto.versao !== f.versaoCodigo){ await preparaPdf(); return; }
     const arq = new File([pdfPronto.blob], DT.nomePDF(f), {type: "application/pdf"});
