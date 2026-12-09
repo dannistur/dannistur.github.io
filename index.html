@@ -218,6 +218,12 @@ DT.api("cinema_vagas").then(v => {
     return {carrega};
   })();
 
+  /* atalho dos motoristas: tocar no logo da Danni's ou na van que anda abre a Área dos motoristas */
+  document.querySelectorAll(".hero .logo, #van").forEach(el => {
+    el.style.cursor = "pointer"; el.title = "Área dos motoristas";
+    el.addEventListener("click", () => { location.href = "motorista.html"; });
+  });
+
   /* ---------- van na estrada: vem lá do fundo pela rua (em perspectiva), freia, espera e sai vindo pra frente ---------- */
   (function vanNaEstrada(){
     const box = $("#van"), estrada = box.parentElement, fumaca = $("#fumaca"), svg = $("#rua");
