@@ -200,6 +200,16 @@
   }
   /* registro do passo a passo do PDF (sem dados pessoais): mostra onde travou, se travar */
   const logPdf = (onde, msg) => { try { fetch(API, {method: "POST", body: JSON.stringify({acao: "log_cliente", onde, area: "pdf", modo: "contrato", msg: String(msg || "").slice(0, 200), ua: navigator.userAgent.slice(0, 140)})}).catch(() => {}); } catch(e){} };
+  /* o gerador de PDF copia a página inteira e, no iPhone, espera TODAS as imagens dela carregarem
+     (fotos dos motoristas, vans…), que o Safari só carrega quando aparecem na tela: ficava esperando pra sempre.
+     Isto faz ele copiar só o que está dentro do documento a gerar (e o CSS) */
+  const pdfSo = caixa => el => {
+    if (!el || !el.tagName || /^(HEAD|STYLE|LINK|META|TITLE|BASE)$/i.test(el.tagName) || document.head.contains(el)) return false;
+    if (el.contains(caixa) || caixa.contains(el)) return false;
+    if (el.closest && el.closest(".html2pdf__overlay")) return false;          // a cópia que o gerador desenha
+    if (el.querySelector && el.querySelector(".html2pdf__overlay")) return false;
+    return true;
+  };
   const ehIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const comPrazo = (p, ms, nome) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error("demorou demais: " + nome), {codigo: "pdf_prazo"})), ms))]);
   async function contratoPDF(f, x){
@@ -219,7 +229,7 @@
       await Promise.race([Promise.all(imgs), new Promise(r => setTimeout(r, 6000))]);     // imagem que não carrega não trava o PDF
       passo("pdf_imgs", "h=" + caixa.firstElementChild.scrollHeight);
       // iPhone: escala menor (o Safari tem limite de tamanho de imagem e travava com 2x)
-      const pdf = await comPrazo(html2pdf().set({margin:[10,12,10,12], image:{type:"jpeg", quality:0.9}, html2canvas:{scale: ehIOS ? 1.5 : 2, useCORS:true, backgroundColor:"#ffffff", scrollX:0, scrollY:0, x:0, y:0, windowWidth:760, width:720},
+      const pdf = await comPrazo(html2pdf().set({margin:[10,12,10,12], image:{type:"jpeg", quality:0.9}, html2canvas:{scale: ehIOS ? 1.5 : 2, ignoreElements: pdfSo(caixa), useCORS:true, backgroundColor:"#ffffff", scrollX:0, scrollY:0, x:0, y:0, windowWidth:760, width:720},
         jsPDF:{unit:"mm", format:"a4", orientation:"portrait"}, pagebreak:{mode:["css"], avoid:[".ct-cl",".ct-ass","h4"]}}).from(caixa.firstElementChild).toPdf().get("pdf"), 45000, "desenho");
       passo("pdf_desenho");
       if (f.aceiteValido && f.aceiteEm) paginaRegistro(pdf, f);
@@ -366,7 +376,7 @@
   }
 
   window.DT = {padAssinatura, API, ZAP_DANNIS, PIX, pixCopiaCola, CONTRATADO, ESCOLAS, PRECOS, BAIRROS_FAM, precoFam, precoTabela, MESES, INI, FIM, nomeMes, esc, fmtData, brl, num, hojeISO, vigencia, idade,
-               maskCpf, maskTel, cpfValido, soDigitos, zapLink, contratoHTML, contratoPDF, nomePDF, carregaPdfLib, fmtAjuste, api, preparaImpressao, linkContrato, musicaFundo};
+               pdfSo, maskCpf, maskTel, cpfValido, soDigitos, zapLink, contratoHTML, contratoPDF, nomePDF, carregaPdfLib, fmtAjuste, api, preparaImpressao, linkContrato, musicaFundo};
   /* Pix "copia e cola" (BR Code estático, padrão do Banco Central) com valor */
   function pixCopiaCola({chave, nome, cidade, valor, txid}){
     const limpa = (t, n) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 .\-]/g, "").toUpperCase().trim().slice(0, n);

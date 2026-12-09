@@ -470,7 +470,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 
 <div id="printArea"></div>
 
-<script src="comum.js?v=22"></script>
+<script src="comum.js?v=23"></script>
 <script src="cartao.js?v=1"></script>
 <script>
 (function(){
@@ -597,7 +597,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     try {
       await DT.carregaPdfLib();
       await Promise.all([...caixa.querySelectorAll("img")].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })).filter(Boolean));
-      const blob = await html2pdf().set({margin:[10,10,10,10], image:{type:"jpeg", quality:0.92}, html2canvas:{scale:2, backgroundColor:"#ffffff", scrollX:0, scrollY:0, x:0, y:0, windowWidth:760, width:720},
+      const blob = await html2pdf().set({margin:[10,10,10,10], image:{type:"jpeg", quality:0.92}, html2canvas:{scale:2, ignoreElements: DT.pdfSo(caixa), backgroundColor:"#ffffff", scrollX:0, scrollY:0, x:0, y:0, windowWidth:760, width:720},
         jsPDF:{unit:"mm", format:"a4", orientation:"portrait"}, pagebreak:{mode:["css"], avoid:["tr"]}}).from(caixa.firstElementChild).toPdf().output("blob");
       const nome = `contatos-${t.nome.toLowerCase().replace(/\s+/g, "-")}-2027.pdf`;
       const arq = new File([blob], nome, {type: "application/pdf"});
@@ -641,7 +641,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     try {
       await DT.carregaPdfLib();
       await Promise.all([...caixa.querySelectorAll("img")].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })).filter(Boolean));
-      const blob = await html2pdf().set({margin:[10,10,10,10], image:{type:"jpeg", quality:0.92}, html2canvas:{scale:2, backgroundColor:"#ffffff", scrollX:0, scrollY:0, x:0, y:0, windowWidth:760, width:720},
+      const blob = await html2pdf().set({margin:[10,10,10,10], image:{type:"jpeg", quality:0.92}, html2canvas:{scale:2, ignoreElements: DT.pdfSo(caixa), backgroundColor:"#ffffff", scrollX:0, scrollY:0, x:0, y:0, windowWidth:760, width:720},
         jsPDF:{unit:"mm", format:"a4", orientation:"portrait"}, pagebreak:{mode:["css"], avoid:["tr"]}}).from(caixa.firstElementChild).toPdf().output("blob");
       const nome = "lista-alunos-prefeitura-2027.pdf", arq = new File([blob], nome, {type: "application/pdf"});
       if (navigator.canShare && navigator.canShare({files: [arq]})) {
@@ -1108,7 +1108,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
       await Promise.all([...caixa.querySelectorAll("img")].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })).filter(Boolean));
       const y0 = window.scrollY; window.scrollTo(0, 0);   // o gerador fotografa a partir do topo da página
       let blob;
-      try { blob = await html2pdf().set({margin:[10,10,10,10], image:{type:"jpeg", quality:0.95}, html2canvas:{scale:2, backgroundColor:"#ffffff", scrollX:0, scrollY:0},
+      try { blob = await html2pdf().set({margin:[10,10,10,10], image:{type:"jpeg", quality:0.95}, html2canvas:{scale:2, ignoreElements: DT.pdfSo(caixa), backgroundColor:"#ffffff", scrollX:0, scrollY:0},
         jsPDF:{unit:"mm", format:"a4", orientation:"portrait"}, pagebreak:{mode:["css","legacy"], avoid:["tr"]}}).from(caixa.firstElementChild).toPdf().output("blob"); }
       finally { window.scrollTo(0, y0); }
       const nome = `cinema-28-11-${vans.length === 1 ? vans[0].toLowerCase().replace(/\s+/g, "-") : "todas-as-vans"}.pdf`;
@@ -1374,7 +1374,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
   if (senha && API) entrar().catch(sair);
 })();
 </script>
-<script src="locacao.js?v=3"></script>
+<script src="locacao.js?v=4"></script>
 <script src="novo-contrato.js?v=1"></script>
 <script src="embarque-adm.js?v=21"></script>
 <script src="frota-adm.js?v=2"></script>

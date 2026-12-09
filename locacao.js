@@ -260,7 +260,7 @@
       await Promise.all([...caixa.querySelectorAll("img")].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })).filter(Boolean));
       const y0 = window.scrollY; window.scrollTo(0, 0);   // o gerador fotografa a partir do topo da página
       try {
-      return await html2pdf().set({margin:[10,12,10,12], image:{type:"jpeg", quality:0.92}, html2canvas:{scale:2, useCORS:true, backgroundColor:"#ffffff", scrollX:0, scrollY:0},
+      return await html2pdf().set({margin:[10,12,10,12], image:{type:"jpeg", quality:0.92}, html2canvas:{scale:2, ignoreElements: DT.pdfSo(caixa), useCORS:true, backgroundColor:"#ffffff", scrollX:0, scrollY:0},
         jsPDF:{unit:"mm", format:"a4", orientation:"portrait"}, pagebreak:{mode:["css","legacy"], avoid:[".ct-cl",".ct-ass","h4",".ct-veic",".ct-checklist",".ct-lic",".ct-checklist span"]}}).from(caixa.firstElementChild).outputPdf("blob");
       } finally { window.scrollTo(0, y0); }
     } finally { caixa.remove(); }
