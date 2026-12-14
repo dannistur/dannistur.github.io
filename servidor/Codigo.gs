@@ -103,7 +103,7 @@ function cadastrar_(d){
     const token = novoCodigo_(sh);
     let ass = String(d.assinatura || "");   // antigo: assinatura com o dedo (hoje a família assina pelo gov.br)
     if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(ass) || ass.length > 49000) ass = "";
-    const alunos = d.alunos.slice(0,8).map(a => ({nome:limpa_(a.nome,80), nasc:limpa_(a.nasc,10), escola:limpa_(a.escola,60), periodo:limpa_(a.periodo,20), trajeto:limpa_(a.trajeto,20)}));
+    const alunos = d.alunos.slice(0,8).map(a => Object.assign({nome:limpa_(a.nome,80), nasc:limpa_(a.nasc,10), escola:limpa_(a.escola,60), periodo:limpa_(a.periodo,20), trajeto:limpa_(a.trajeto,20)}, a.especial === true ? {especial:true} : {}));   // especial = veio por "Outra escola" (condição especial, sem tabela)
     const linha = {
       id, token, criado_em:agora_(), status:STATUS.AGUARDANDO,
       responsavel:limpa_(d.responsavel,100), cpf:limpa_(d.cpf,14), rg:limpa_(d.rg,20), celular:limpa_(d.celular,20),
@@ -132,7 +132,7 @@ function cadastrar_(d){
     const avisoComb = !comb ? "" : (temValor && Math.abs(Number(linha.mensalidade) - comb.valor) < 0.01
       ? `💲 Preço combinado aplicado (${comb.nome})\n`
       : `⚠️ *Preço combinado de R$ ${brl_(comb.valor)}* (${comb.nome}), mas o contrato saiu com outro valor: ajuste no admin\n`);
-    avisaDono_(`${linha.tipo === "novo" ? "🆕 *Contrato novo 2027*" : "🚐 *Nova renovação 2027*"} (nº ${id})\n${linha.responsavel} – ${linha.celular}\n${temValor ? `💰 R$ ${brl_(linha.mensalidade)}/mês × ${linha.parcelas} = R$ ${brl_(linha.total)}\n` : "💰 Sem valor – colocar no admin\n"}${avisoComb}${alunos.map(a=>`• ${a.nome} – ${a.escola}`).join("\n")}\n${conv ? `🔑 Link enviado pra: ${conv.c.n}\n` : ""}${linha.obs ? `📝 *Observação:* ${linha.obs}\n` : ""}\n${linha.aceite_em ? "✅ A família já aceitou o contrato no app." : "⏳ A família ainda não aceitou o contrato."}\n👉 Conferir o valor e tocar no botão verde pra mandar a via final no WhatsApp:\n${SITE}admin.html#f=${id}`);
+    avisaDono_(`${linha.tipo === "novo" ? "🆕 *Contrato novo 2027*" : "🚐 *Nova renovação 2027*"} (nº ${id})\n${linha.responsavel} – ${linha.celular}\n${temValor ? `💰 R$ ${brl_(linha.mensalidade)}/mês × ${linha.parcelas} = R$ ${brl_(linha.total)}\n` : "💰 Sem valor – colocar no admin\n"}${avisoComb}${alunos.some(a => a.especial) ? "⭐ *Condição especial* (escolheu Outra escola)\n" : ""}${alunos.map(a=>`• ${a.nome} – ${a.escola}`).join("\n")}\n${conv ? `🔑 Link enviado pra: ${conv.c.n}\n` : ""}${linha.obs ? `📝 *Observação:* ${linha.obs}\n` : ""}\n${linha.aceite_em ? "✅ A família já aceitou o contrato no app." : "⏳ A família ainda não aceitou o contrato."}\n👉 Conferir o valor e tocar no botão verde pra mandar a via final no WhatsApp:\n${SITE}admin.html#f=${id}`);
     return {ok:true, token, id, aceite: linha.aceite_em ? {em: linha.aceite_em, codigo: codigoIntegridade_(linha.aceite_hash)} : null};
   } finally { lock.releaseLock(); }
 }
@@ -396,7 +396,7 @@ function camposFamilia_(d){
   if (!d || String(d.responsavel||"").trim().split(/\s+/).length < 2) throw erro_("Coloque o nome completo do responsável.");
   if (String(d.cpf||"").replace(/\D/g,"").length !== 11) throw erro_("Coloque o CPF do responsável (11 números).");
   if (!Array.isArray(d.alunos) || !d.alunos.length) throw erro_("Coloque pelo menos um aluno.");
-  const alunos = d.alunos.slice(0,8).map(a => ({nome:limpa_(a.nome,80), nasc:limpa_(a.nasc,10), escola:limpa_(a.escola,60), periodo:limpa_(a.periodo,20), trajeto:limpa_(a.trajeto,20) || "Ida e volta"}));
+  const alunos = d.alunos.slice(0,8).map(a => Object.assign({nome:limpa_(a.nome,80), nasc:limpa_(a.nasc,10), escola:limpa_(a.escola,60), periodo:limpa_(a.periodo,20), trajeto:limpa_(a.trajeto,20) || "Ida e volta"}, a.especial === true ? {especial:true} : {}));
   if (alunos.some(a => !a.nome || !/^\d{4}-\d{2}-\d{2}$/.test(a.nasc))) throw erro_("Cada aluno precisa de nome e data de nascimento (a família entra no contrato com o CPF + a data de nascimento).");
   return {
     responsavel:limpa_(d.responsavel,100), cpf:limpa_(d.cpf,14), rg:limpa_(d.rg,20), celular:limpa_(d.celular,20),

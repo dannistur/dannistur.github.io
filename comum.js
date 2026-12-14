@@ -56,6 +56,7 @@
   /* valor da mensalidade pela tabela: {valor, conta} ou null se algum aluno não tem preço na tabela */
   function precoTabela(alunos, bairro){
     if (!alunos || !alunos.length) return null;
+    if (alunos.some(a => a.especial)) return null;   // "Outra escola" = canal de condição especial: nunca puxa a tabela, mesmo com nome de escola conhecida
     const pf = precoFam(bairro);
     const itens = alunos.map(a => ({a, pr: idEscola(a.escola) === "fam" ? (a.trajeto !== "Ida e volta" ? P(null, FAM_UM_TRAJETO, null) : pf && a.trajeto === "Ida e volta" ? P(pf, null, null) : null) : PRECOS[idEscola(a.escola)]}));
     if (itens.some(i => !i.pr)) return null;
