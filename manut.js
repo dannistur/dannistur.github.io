@@ -8,7 +8,7 @@
   const ITENS = [
     {g:"Motor", k:"Troca de óleo completa", i:"🛢️", km:10000, m:6},
     {g:"Motor", k:"Kit correia dentada", i:"➰", km:60000, m:48},
-    {g:"Motor", k:"Correias", i:"🔗", km:40000, m:36},
+    {g:"Motor", k:"Correias", i:"🔗", km:60000, m:48},
     {g:"Motor", k:"Líquido de arrefecimento", i:"🌡️", km:40000, m:24},
     {g:"Freios", k:"Discos de freio", i:"💿", km:60000},
     {g:"Freios", k:"Fluido de freio", i:"💧", m:24},
