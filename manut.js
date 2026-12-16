@@ -6,22 +6,19 @@
   const KM_PAINEL = "KM do painel";
   /* referência de mercado pra van diesel (Master, Sprinter, Ducato…). Vale o que estiver no manual da van */
   const ITENS = [
-    {g:"Motor", k:"Óleo do motor", i:"🛢️", km:10000, m:6},
-    {g:"Motor", k:"Filtro de óleo", i:"🧴", km:10000, m:6},
-    {g:"Motor", k:"Filtro de combustível", i:"⛽", km:20000, m:12},
-    {g:"Motor", k:"Filtro de ar do motor", i:"🌬️", km:20000, m:12},
-    {g:"Motor", k:"Correias", i:"➰", km:60000, m:48},
+    {g:"Motor", k:"Troca de óleo completa", i:"🛢️", km:10000, m:6},
+    {g:"Motor", k:"Kit correia dentada", i:"➰", km:60000, m:48},
     {g:"Motor", k:"Líquido de arrefecimento", i:"🌡️", km:40000, m:24},
     {g:"Freios", k:"Discos de freio", i:"💿", km:60000},
     {g:"Freios", k:"Fluido de freio", i:"💧", m:24},
     /* por eixo: troca sempre o par (os dois da frente ou os dois de trás) */
     {g:"Pneus e suspensão", d:"F", l:"Pneus (par)", k:"Pneus dianteiros", i:"🛞", km:50000, m:60},
     {g:"Pneus e suspensão", d:"F", l:"Pastilhas", k:"Pastilhas dianteiras", i:"🛑", km:30000},
-    {g:"Pneus e suspensão", d:"F", l:"Pivôs", k:"Pivôs", i:"🔧", km:60000},
-    {g:"Pneus e suspensão", d:"F", l:"Rolamentos", k:"Rolamentos dianteiros", i:"⚙️", km:80000},
+    ...["esquerdo superior", "esquerdo inferior", "direito superior", "direito inferior"].map(l => ({g:"Pneus e suspensão", d:"F", l:"Pivô " + l.replace("esquerdo", "esq.").replace("direito", "dir."), k:"Pivô " + l, i:"🔧", km:60000})),
+    ...["esquerdo", "direito"].map(l => ({g:"Pneus e suspensão", d:"F", l:"Rolamento " + l, k:"Rolamento dianteiro " + l, i:"⚙️", km:80000})),
     {g:"Pneus e suspensão", d:"T", l:"Pneus (par)", k:"Pneus traseiros", i:"🛞", km:50000, m:60},
     {g:"Pneus e suspensão", d:"T", l:"Pastilhas / lonas", k:"Pastilhas / lonas traseiras", i:"🛑", km:40000},
-    {g:"Pneus e suspensão", d:"T", l:"Rolamentos", k:"Rolamentos traseiros", i:"⚙️", km:80000},
+    ...["esquerdo", "direito"].map(l => ({g:"Pneus e suspensão", d:"T", l:"Rolamento " + l, k:"Rolamento traseiro " + l, i:"⚙️", km:80000})),
     {g:"Pneus e suspensão", k:"Rodízio dos pneus", i:"🔄", km:10000},
     {g:"Pneus e suspensão", k:"Alinhamento e balanceamento", i:"📐", km:10000, m:6},
     {g:"Pneus e suspensão", k:"Amortecedores", i:"🔩", km:60000},
@@ -30,7 +27,6 @@
     {g:"Elétrica e cabine", k:"Bateria", i:"🔋", m:36},
     {g:"Elétrica e cabine", k:"Filtro do ar-condicionado", i:"❄️", km:15000, m:12},
     {g:"Elétrica e cabine", k:"Palhetas do limpador", i:"🌧️", m:12},
-    {g:"Elétrica e cabine", k:"Lâmpadas e faróis", i:"💡"},
     {g:"Geral", k:"Revisão geral", i:"🧰", km:20000, m:12},
     {g:"Geral", k:"Tacógrafo (aferição)", i:"⏱️", m:24},
   ];
@@ -46,10 +42,11 @@
   const kmF = n => Math.round(n).toLocaleString("pt-BR");
   const dataBR = iso => iso ? iso.split("-").reverse().join("/") : "";
   const dias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-  const mesesTxt = d => d < 45 ? `${d} dia${d === 1 ? "" : "s"}` : d < 365 * 2 ? `${Math.round(d / 30.4)} meses` : `${(d / 365).toFixed(1).replace(".", ",")} anos`;
+  const mesesTxt = d => d < 61 ? `${d} dia${d === 1 ? "" : "s"}` : d < 365 * 2 ? `${Math.round(d / 30.4)} meses` : `${(d / 365).toFixed(1).replace(".", ",")} anos`;
   const placaFmt = p => /^[A-Z]{3}\d{4}$/.test(p) ? p.slice(0, 3) + "-" + p.slice(3) : p;
   const ordem = (a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.km - b.km || a.ms - b.ms;
-  const daVan = p => (D ? D.log : []).filter(l => l.placa === p).sort(ordem);
+  const NOVO = {"Óleo do motor": "Troca de óleo completa", "Correias": "Kit correia dentada"}; /* registros com o nome antigo */
+  const daVan = p => (D ? D.log : []).filter(l => l.placa === p).map(l => NOVO[l.item] ? Object.assign({}, l, {item: NOVO[l.item]}) : l).sort(ordem);
   function kmAtual(p){ let k = 0, d = ""; daVan(p).forEach(l => { if (l.km >= k){ k = l.km; d = l.data; } }); return {km: k, data: d}; }
   const ref = nome => ITENS.find(i => i.k === nome) || {k: nome, i: "🔧", g: "Outros"};
   function situacao(p, nome){
@@ -226,7 +223,7 @@
     const quem0 = ls.get("dt-mot-quem") || "";
     tela(`<div class="mn-topo"><button type="button" class="mn-voltar" data-volta>‹ ${e(placaFmt(p))}</button><button type="button" class="mn-x" data-fecha aria-label="Fechar">✕</button></div>
       <div class="mn-ithead"><span class="ic">${nome === KM_PAINEL ? "📟" : r.i}</span><div><h2>${novo ? "Outro serviço" : e(nome)}</h2>
-        <small>${/^Pneus (dianteiros|traseiros)$/.test(nome) ? "Os dois pneus do eixo, trocados juntos. " : ""}${nome === KM_PAINEL ? "O KM que aparece no painel da van hoje." : r.km || r.m ? `Referência: trocar a cada ${[r.km && kmF(r.km) + " km", r.m && r.m + " meses"].filter(Boolean).join(" ou ")} (o que vier primeiro). Vale o manual da van.` : "Registre cada troca pra ter o histórico."}</small></div></div>
+        <small>${/^Pneus (dianteiros|traseiros)$/.test(nome) ? "Os dois pneus do eixo, trocados juntos. " : nome === "Troca de óleo completa" ? "Óleo + filtro de óleo, de ar e de combustível, tudo junto. " : ""}${nome === KM_PAINEL ? "O KM que aparece no painel da van hoje." : r.km || r.m ? `Referência: trocar a cada ${[r.km && kmF(r.km) + " km", r.m && r.m + " meses"].filter(Boolean).join(" ou ")} (o que vier primeiro). Vale o manual da van.` : "Registre cada troca pra ter o histórico."}</small></div></div>
       ${s && s.cls !== "sem" ? `<div class="mn-sit ${s.cls}"><b>${s.txt}</b><span>Última: ${dataBR(s.ult.data)} com ${kmF(s.ult.km)} km. Rodou ${kmF(s.rod)} km em ${mesesTxt(s.dd)} desde então.</span>${s.temRef ? `<span>${e(s.falta)}</span>` : ""}
         ${s.media ? `<span class="med">📊 Vocês trocam em média a cada <b>${kmF(s.media.km)} km</b> e <b>${mesesTxt(Math.round(s.media.d))}</b>.</span>` : ""}</div>` : ""}
       <form class="mn-form" id="mnForm">
