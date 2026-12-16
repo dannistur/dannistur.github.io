@@ -377,7 +377,7 @@
     if (!(mens >= 50 && mens <= 20000) && $("#rValor").value) motivo = "Confira o valor da mensalidade.";
     let forma = (document.querySelector('input[name="formaPag"]:checked') || {}).value;
     if (forma === "vista" && !DT.descVista(hojeISO())) forma = "";
-    if (mens >= 50 && !forma){ ok = false; const g = $("#formaPag .fp-ops"); g.style.outline = "2px solid var(--erro)"; g.style.outlineOffset = "4px"; g.style.borderRadius = "14px"; primeiro = primeiro || g; if (motivo === "Preencha os campos destacados.") motivo = "Escolha a forma de pagamento: à vista ou em quantas parcelas."; }
+    if (mens >= 50 && !forma){ ok = false; const g = $("#formaPag .fp-ops"); g.style.outline = "2px solid var(--erro)"; g.style.outlineOffset = "4px"; g.style.borderRadius = "14px"; primeiro = primeiro || g; if (motivo === "Preencha os campos destacados.") motivo = "Escolha a forma de pagamento."; }
     const alunos = [];
     document.querySelectorAll("#alunos .aluno").forEach(c=>{
       const nome=c.querySelector(".a-nome"), nasc=c.querySelector(".a-nasc"), es=c.querySelector(".a-escola"), outra=c.querySelector(".a-outra");
