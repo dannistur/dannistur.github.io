@@ -29,6 +29,13 @@
   .sem-link .dica{margin:0;max-width:460px}
   .sem-link .btn{width:100%;max-width:360px}
   .ola{margin:0;font:700 16px var(--f-corpo);color:var(--roxo);background:var(--roxo-claro);border-radius:14px;padding:10px 14px}
+  .fp-ops{display:grid;gap:10px;margin-top:8px}
+  .fp{display:flex;gap:12px;align-items:flex-start;border:2px solid var(--linha,#ddd);border-radius:14px;padding:12px 14px;cursor:pointer;background:#fff}
+  .fp input{margin-top:4px;width:20px;height:20px;flex:none;accent-color:#6b2a7e}
+  .fp b{display:block;font-size:17px}
+  .fp small{display:block;font-size:14px;color:var(--tinta-2,#555);margin-top:2px}
+  .fp:has(input:checked){border-color:#6b2a7e;background:#f8f1fb}
+  .fp-aviso{margin:10px 0 0;font-size:14px;line-height:1.4;background:#fff7e8;border-left:4px solid #f07a1c;padding:10px 12px;border-radius:8px}
 </style>
 </head>
 <body>
@@ -123,6 +130,14 @@
           <div class="campo" id="valorLivre"><label for="rValor">Mensalidade combinada com a Danni's Tur (R$)</label>
             <input type="text" id="rValor" inputmode="decimal" placeholder="0,00" autocomplete="off">
             <small class="dica" id="valorDica">Coloque o valor que vocês combinaram no WhatsApp.</small></div>
+          <div class="campo inteiro" id="formaPag" hidden>
+            <span style="font-weight:600;font-size:14px" id="fpl">Forma de pagamento</span>
+            <div class="fp-ops" role="radiogroup" aria-labelledby="fpl">
+              <label class="fp"><input type="radio" name="formaPag" value="parcelado"><span><b id="fpParcT"></b><small id="fpParcS"></small></span></label>
+              <label class="fp"><input type="radio" name="formaPag" value="vista"><span><b id="fpVistaT"></b><small id="fpVistaS"></small></span></label>
+            </div>
+            <p class="fp-aviso" id="fpAviso"></p>
+          </div>
         </fieldset>
 
         <fieldset>
@@ -188,7 +203,7 @@
 
 <div id="printArea"><p style="font:16px Arial;padding:40px;text-align:center">O contrato só pode ser impresso depois que a Danni's Tur liberar, pelo link do seu contrato.</p></div>
 
-<script src="comum.js?v=24"></script>
+<script src="comum.js?v=25"></script>
 <script>
 (function(){
   const $ = s => document.querySelector(s);
@@ -352,6 +367,8 @@
     atualizaPreco();
     const mens = DT.num($("#rValor").value); req($("#rValor"), mens >= 50 && mens <= 20000);
     if (!(mens >= 50 && mens <= 20000) && $("#rValor").value) motivo = "Confira o valor da mensalidade.";
+    const forma = (document.querySelector('input[name="formaPag"]:checked') || {}).value;
+    if (mens >= 50 && !forma){ ok = false; const g = $("#formaPag .fp-ops"); g.style.outline = "2px solid var(--erro)"; g.style.outlineOffset = "4px"; g.style.borderRadius = "14px"; primeiro = primeiro || g; if (motivo === "Preencha os campos destacados.") motivo = "Escolha a forma de pagamento: parcelado ou à vista."; }
     const alunos = [];
     document.querySelectorAll("#alunos .aluno").forEach(c=>{
       const nome=c.querySelector(".a-nome"), nasc=c.querySelector(".a-nasc"), es=c.querySelector(".a-escola"), outra=c.querySelector(".a-outra");
@@ -378,7 +395,10 @@
       if (existe){ avisoJaTem($("#e2Err")); return; }
     }
     const vg = DT.vigencia(dados.dataCadastro);
-    dados.valores = {ini:vg.ini, mensalidade:mens, parcelas:vg.meses, total:Math.round(mens*vg.meses*100)/100, dataContrato:hojeISO()};
+    const vista = DT.valorVista(mens * vg.meses);   // à vista = 1 parcela com 10% de desconto sobre o valor cheio do ano
+    dados.valores = forma === "vista"
+      ? {ini:vg.ini, mensalidade:vista, parcelas:1, total:vista, dataContrato:hojeISO()}
+      : {ini:vg.ini, mensalidade:mens, parcelas:vg.meses, total:Math.round(mens*vg.meses*100)/100, dataContrato:hojeISO()};
     resumo(); $("#contratoLer").innerHTML = contratoHTML(dados, dados.valores); $("#contratoLer").scrollTop = 0;
     $("#aceite").checked=false; $("#confirmar").disabled=true; $("#e3Err").textContent=""; mostrar(3);
   });
@@ -391,7 +411,9 @@
     if (dados.email) L.push(["E-mail", dados.email]);
     L.push(["Endereço", `${dados.rua} – ${dados.bairro} – ${dados.cidade} – CEP ${dados.cep}`]);
     dados.alunos.forEach((a,i)=>L.push([dados.alunos.length>1?`Aluno ${i+1}`:"Aluno", `${a.nome} · nasc. ${fmtData(a.nasc)}\n${a.escola} · ${a.periodo} · ${a.trajeto}${a.tio ? `\n🚐 Vai com ${a.tio}` : ""}`]));
-    L.push(["Valor", `R$ ${DT.brl(dados.valores.mensalidade)} por mês · ${dados.valores.parcelas} parcelas (${DT.vigencia(dados.dataCadastro).de} a ${DT.vigencia(dados.dataCadastro).ate}) · total R$ ${DT.brl(dados.valores.total)}`]);
+    L.push(["Valor", dados.valores.parcelas === 1
+      ? `À vista com 10% de desconto: R$ ${DT.brl(dados.valores.total)} (valor cheio do ano: R$ ${DT.brl(DT.valorCheio(dados.valores.total))})`
+      : `Parcelado: ${dados.valores.parcelas}x de R$ ${DT.brl(dados.valores.mensalidade)} (${DT.vigencia(dados.dataCadastro).de} a ${DT.vigencia(dados.dataCadastro).ate}) · total R$ ${DT.brl(dados.valores.total)}`]);
     if (dados.obs) L.push(["Observações", dados.obs]);
     $("#resumo").innerHTML = L.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v).replace(/\n/g,"<br>")}</dd></div>`).join("");
   }
@@ -401,7 +423,21 @@
     e.target.value = d ? (Number(d)/100).toLocaleString("pt-BR",{minimumFractionDigits:2}) : "";
     const v = DT.num(e.target.value), vg = DT.vigencia(hojeISO());
     $("#valorDica").textContent = v ? `${vg.meses} parcelas de R$ ${DT.brl(v)} (${vg.de} a ${vg.ate}) = total R$ ${DT.brl(v*vg.meses)}` : "Coloque o valor que vocês combinaram no WhatsApp.";
+    formaPag();
   });
+  /* forma de pagamento: parcelado (valor cheio) ou à vista com 10% de desconto — a família escolhe e vê a conta */
+  function formaPag(){
+    const m = DT.num($("#rValor").value), vg = DT.vigencia(hojeISO()), box = $("#formaPag");
+    box.hidden = !(m >= 50);
+    if (box.hidden) return;
+    const tot = m * vg.meses, vis = DT.valorVista(tot);
+    $("#fpParcT").textContent = `Parcelado: ${vg.meses}x de R$ ${DT.brl(m)}`;
+    $("#fpParcS").textContent = `Total do ano: R$ ${DT.brl(tot)} (valor cheio, sem desconto)`;
+    $("#fpVistaT").textContent = `À vista: R$ ${DT.brl(vis)}`;
+    $("#fpVistaS").textContent = `10% de desconto (de R$ ${DT.brl(tot)} por R$ ${DT.brl(vis)}) · pagamento único até o dia 10 de ${vg.de}`;
+    $("#fpAviso").textContent = `💡 O contrato é anual. Parcelar é só uma facilidade: são ${vg.meses} parcelas do valor cheio, de ${vg.de} a ${vg.ate}, inclusive dezembro e janeiro. Faltas, atestado e férias não diminuem as parcelas.`;
+  }
+  document.addEventListener("change", e => { if (e.target.name === "formaPag") $("#formaPag .fp-ops").style.outline = "none"; });
   /* preço pela tabela: escola + período + trajeto de cada aluno (irmãos no mesmo horário têm preço próprio) */
   function alunosDoForm(){
     return [...document.querySelectorAll("#alunos .aluno")].map(c=>{
@@ -418,6 +454,7 @@
       $("#precoV").textContent = `R$ ${DT.brl(t.valor)} por mês`;
       $("#precoConta").textContent = `${t.conta} · ${vg.meses} parcelas (${vg.de} a ${vg.ate}) = total R$ ${DT.brl(t.valor*vg.meses)}`;
     } else if (inp.dataset.auto){ inp.value = ""; inp.dataset.auto = ""; inp.dispatchEvent(new Event("input")); }
+    formaPag();
   }
   $("#alunos").addEventListener("change", atualizaPreco);
   $("#rBairro").addEventListener("input", atualizaPreco);

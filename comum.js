@@ -117,7 +117,21 @@
 
   /* "Ajustado pela Danni's Tur em 2026-10-29T08:40:12 · ..." → "Ajustado pela Danni's Tur em 29/10/2026 às 08:40 · ..." */
   const fmtAjuste = t => String(t || "").replace(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2})?/, (_, d, h) => `${fmtData(d)} às ${h}`);
-  const valorAceito = f => f.aceiteValores && Number(f.aceiteValores.mensalidade) ? `R$ ${brl(Number(f.aceiteValores.mensalidade))} por mês` : "";
+  const r2 = n => Math.round(n * 100) / 100;
+  const valorVista = totalCheio => r2(totalCheio * 0.9);       // 10% de desconto no à vista
+  const valorCheio = totalVista => r2(totalVista / 0.9);
+  const valorAceito = f => f.aceiteValores && Number(f.aceiteValores.mensalidade) ? (Math.round(Number(f.aceiteValores.parcelas)) === 1 ? `R$ ${brl(Number(f.aceiteValores.total))} à vista` : `R$ ${brl(Number(f.aceiteValores.mensalidade))} por mês`) : "";
+
+  /* Cláusula 03. Contratos de antes de 16/12/2026 mantêm o texto que a família aceitou.
+     Depois: a família escolhe parcelado (valor cheio) ou à vista (1 parcela, 10% de desconto). */
+  function clausula03(x, v, B){
+    const n = Math.round(num(x.parcelas));
+    if (x.dataContrato && String(x.dataContrato).slice(0,10) < "2026-12-16")
+      return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que poderá ser pago à vista ou em ${B(x.parcelas,40)} parcelas mensais de R$ ${B(brl(num(x.mensalidade)),90)}, com pagamento do dia 1 ao dia 10 de cada mês.</p>`;
+    if (n === 1)
+      return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(valorCheio(num(x.total))),90)}. O CONTRATANTE optou pelo pagamento à vista, com desconto de 10% (dez por cento), no valor de R$ ${B(brl(num(x.total)),90)}, a ser pago até o dia 10 de ${v.de}.</p>`;
+    return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que o CONTRATANTE optou por pagar parcelado, em ${B(x.parcelas,40)} parcelas mensais de R$ ${B(brl(num(x.mensalidade)),90)}, com pagamento do dia 1 ao dia 10 de cada mês. Cada parcela é uma fração do valor anual, sem desconto; o desconto de 10% (dez por cento) é concedido somente no pagamento à vista.</p>`;
+  }
 
   /* ---------- contrato (um por família, todos os irmãos) ---------- */
   function contratoHTML(f, x){
@@ -155,7 +169,7 @@
       <h4>CLÁUSULAS CONSTANTES NO CONTRATO</h4>
       <p class="ct-cl"><b>Cláusula 01.</b> ${cl01}</p>
       <p class="ct-cl"><b>Cláusula 02.</b> O presente contrato terá vigência durante <span class="preenchido">${v.meses}</span> meses, de <span class="preenchido">${v.de}</span> a <span class="preenchido">${v.ate}</span>.</p>
-      <p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que poderá ser pago à vista ou em ${B(x.parcelas,40)} parcelas mensais de R$ ${B(brl(num(x.mensalidade)),90)}, com pagamento do dia 1 ao dia 10 de cada mês.</p>
+      ${clausula03(x, v, B)}
       <p class="ct-cl ct-par"><b>§ 1º</b> O parcelamento é apenas uma facilidade de pagamento concedida ao CONTRATANTE. O valor contratado é anual e já inclui os meses de férias (Cláusula 11). Por isso, o término das aulas, as férias escolares ou a não utilização do transporte não dispensam o pagamento das parcelas restantes.</p>
       <p class="ct-cl ct-par"><b>§ 2º</b> A parcela paga após o vencimento terá acréscimo de multa de 2% (dois por cento), juros de mora de 1% (um por cento) ao mês e correção monetária pelo IPCA, calculados do vencimento até o efetivo pagamento.</p>
       <p class="ct-cl ct-par"><b>§ 3º</b> Com mais de 15 (quinze) dias de atraso, o CONTRATADO poderá suspender a prestação do serviço até a regularização do débito, mediante aviso prévio ao CONTRATANTE por WhatsApp ou outro meio de comunicação.</p>
@@ -376,7 +390,7 @@
     return {ajusta, feita, imagem, limpa, desfaz, vazio: () => !tracos.length};
   }
 
-  window.DT = {padAssinatura, API, ZAP_DANNIS, PIX, pixCopiaCola, CONTRATADO, ESCOLAS, PRECOS, BAIRROS_FAM, precoFam, precoTabela, MESES, INI, FIM, nomeMes, esc, fmtData, brl, num, hojeISO, vigencia, idade,
+  window.DT = {padAssinatura, valorVista, valorCheio, API, ZAP_DANNIS, PIX, pixCopiaCola, CONTRATADO, ESCOLAS, PRECOS, BAIRROS_FAM, precoFam, precoTabela, MESES, INI, FIM, nomeMes, esc, fmtData, brl, num, hojeISO, vigencia, idade,
                pdfSo, maskCpf, maskTel, cpfValido, soDigitos, zapLink, contratoHTML, contratoPDF, nomePDF, carregaPdfLib, fmtAjuste, api, preparaImpressao, linkContrato, musicaFundo};
   /* Pix "copia e cola" (BR Code estático, padrão do Banco Central) com valor */
   function pixCopiaCola({chave, nome, cidade, valor, txid}){
