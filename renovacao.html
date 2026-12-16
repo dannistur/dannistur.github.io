@@ -35,6 +35,13 @@
   .fp b{display:block;font-size:17px}
   .fp small{display:block;font-size:14px;color:var(--tinta-2,#555);margin-top:2px}
   .fp:has(input:checked){border-color:#6b2a7e;background:#f8f1fb}
+  .fp-parc{display:grid;cursor:default}
+  .fp-chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:7px;margin-top:10px}
+  .fpc{display:grid;place-items:center;text-align:center;border:2px solid var(--linha,#ddd);border-radius:12px;padding:8px 4px;cursor:pointer;background:#fff}
+  .fpc input{position:absolute;opacity:0;pointer-events:none}
+  .fpc b{font-size:17px}.fpc small{font-size:12px;color:var(--tinta-2,#555)}
+  .fpc:has(input:checked){border-color:#6b2a7e;background:#6b2a7e;color:#fff}.fpc:has(input:checked) small{color:#f1e6f5}
+  .fp-parc:has(input:checked){border-color:#6b2a7e;background:#f8f1fb}
   .fp-aviso{margin:10px 0 0;font-size:14px;line-height:1.4;background:#fff7e8;border-left:4px solid #f07a1c;padding:10px 12px;border-radius:8px}
 </style>
 </head>
@@ -133,8 +140,9 @@
           <div class="campo inteiro" id="formaPag" hidden>
             <span style="font-weight:600;font-size:14px" id="fpl">Forma de pagamento</span>
             <div class="fp-ops" role="radiogroup" aria-labelledby="fpl">
-              <label class="fp"><input type="radio" name="formaPag" value="parcelado"><span><b id="fpParcT"></b><small id="fpParcS"></small></span></label>
               <label class="fp"><input type="radio" name="formaPag" value="vista"><span><b id="fpVistaT"></b><small id="fpVistaS"></small></span></label>
+              <div class="fp fp-parc"><span><b>Parcelado (valor cheio, sem desconto)</b><small id="fpParcS"></small></span>
+                <div class="fp-chips" id="fpChips"></div></div>
             </div>
             <p class="fp-aviso" id="fpAviso"></p>
           </div>
@@ -203,7 +211,7 @@
 
 <div id="printArea"><p style="font:16px Arial;padding:40px;text-align:center">O contrato só pode ser impresso depois que a Danni's Tur liberar, pelo link do seu contrato.</p></div>
 
-<script src="comum.js?v=25"></script>
+<script src="comum.js?v=26"></script>
 <script>
 (function(){
   const $ = s => document.querySelector(s);
@@ -368,7 +376,7 @@
     const mens = DT.num($("#rValor").value); req($("#rValor"), mens >= 50 && mens <= 20000);
     if (!(mens >= 50 && mens <= 20000) && $("#rValor").value) motivo = "Confira o valor da mensalidade.";
     const forma = (document.querySelector('input[name="formaPag"]:checked') || {}).value;
-    if (mens >= 50 && !forma){ ok = false; const g = $("#formaPag .fp-ops"); g.style.outline = "2px solid var(--erro)"; g.style.outlineOffset = "4px"; g.style.borderRadius = "14px"; primeiro = primeiro || g; if (motivo === "Preencha os campos destacados.") motivo = "Escolha a forma de pagamento: parcelado ou à vista."; }
+    if (mens >= 50 && !forma){ ok = false; const g = $("#formaPag .fp-ops"); g.style.outline = "2px solid var(--erro)"; g.style.outlineOffset = "4px"; g.style.borderRadius = "14px"; primeiro = primeiro || g; if (motivo === "Preencha os campos destacados.") motivo = "Escolha a forma de pagamento: à vista ou em quantas parcelas."; }
     const alunos = [];
     document.querySelectorAll("#alunos .aluno").forEach(c=>{
       const nome=c.querySelector(".a-nome"), nasc=c.querySelector(".a-nasc"), es=c.querySelector(".a-escola"), outra=c.querySelector(".a-outra");
@@ -395,10 +403,11 @@
       if (existe){ avisoJaTem($("#e2Err")); return; }
     }
     const vg = DT.vigencia(dados.dataCadastro);
-    const vista = DT.valorVista(mens * vg.meses);   // à vista = 1 parcela com 10% de desconto sobre o valor cheio do ano
-    dados.valores = forma === "vista"
+    const cheio = mens * vg.meses, vista = DT.valorVista(cheio);   // à vista = 1 parcela com 5% de desconto sobre o valor cheio do ano
+    const k = forma === "vista" ? 1 : Math.min(Math.max(+forma || vg.meses, 2), vg.meses), pk = k === vg.meses ? mens : parcelaDe(cheio, k);
+    dados.valores = k === 1
       ? {ini:vg.ini, mensalidade:vista, parcelas:1, total:vista, dataContrato:hojeISO()}
-      : {ini:vg.ini, mensalidade:mens, parcelas:vg.meses, total:Math.round(mens*vg.meses*100)/100, dataContrato:hojeISO()};
+      : {ini:vg.ini, mensalidade:pk, parcelas:k, total:Math.round(pk*k*100)/100, dataContrato:hojeISO()};
     resumo(); $("#contratoLer").innerHTML = contratoHTML(dados, dados.valores); $("#contratoLer").scrollTop = 0;
     $("#aceite").checked=false; $("#confirmar").disabled=true; $("#e3Err").textContent=""; mostrar(3);
   });
@@ -412,7 +421,7 @@
     L.push(["Endereço", `${dados.rua} – ${dados.bairro} – ${dados.cidade} – CEP ${dados.cep}`]);
     dados.alunos.forEach((a,i)=>L.push([dados.alunos.length>1?`Aluno ${i+1}`:"Aluno", `${a.nome} · nasc. ${fmtData(a.nasc)}\n${a.escola} · ${a.periodo} · ${a.trajeto}${a.tio ? `\n🚐 Vai com ${a.tio}` : ""}`]));
     L.push(["Valor", dados.valores.parcelas === 1
-      ? `À vista com 10% de desconto: R$ ${DT.brl(dados.valores.total)} (valor cheio do ano: R$ ${DT.brl(DT.valorCheio(dados.valores.total))})`
+      ? `À vista com 5% de desconto: R$ ${DT.brl(dados.valores.total)} (valor cheio do ano: R$ ${DT.brl(DT.valorCheio(dados.valores.total))})`
       : `Parcelado: ${dados.valores.parcelas}x de R$ ${DT.brl(dados.valores.mensalidade)} (${DT.vigencia(dados.dataCadastro).de} a ${DT.vigencia(dados.dataCadastro).ate}) · total R$ ${DT.brl(dados.valores.total)}`]);
     if (dados.obs) L.push(["Observações", dados.obs]);
     $("#resumo").innerHTML = L.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v).replace(/\n/g,"<br>")}</dd></div>`).join("");
@@ -425,17 +434,20 @@
     $("#valorDica").textContent = v ? `${vg.meses} parcelas de R$ ${DT.brl(v)} (${vg.de} a ${vg.ate}) = total R$ ${DT.brl(v*vg.meses)}` : "Coloque o valor que vocês combinaram no WhatsApp.";
     formaPag();
   });
-  /* forma de pagamento: parcelado (valor cheio) ou à vista com 10% de desconto — a família escolhe e vê a conta */
+  /* forma de pagamento: à vista com 5% de desconto, ou parcelado (valor cheio) em quantas vezes a família quiser, até o nº de meses que faltam */
+  const parcelaDe = (tot, k) => Math.floor(tot * 100 / k) / 100;   // arredonda pra baixo: o total nunca passa do valor cheio
   function formaPag(){
     const m = DT.num($("#rValor").value), vg = DT.vigencia(hojeISO()), box = $("#formaPag");
     box.hidden = !(m >= 50);
     if (box.hidden) return;
-    const tot = m * vg.meses, vis = DT.valorVista(tot);
-    $("#fpParcT").textContent = `Parcelado: ${vg.meses}x de R$ ${DT.brl(m)}`;
-    $("#fpParcS").textContent = `Total do ano: R$ ${DT.brl(tot)} (valor cheio, sem desconto)`;
+    const tot = m * vg.meses, vis = DT.valorVista(tot), marcado = (document.querySelector('input[name="formaPag"]:checked') || {}).value;
     $("#fpVistaT").textContent = `À vista: R$ ${DT.brl(vis)}`;
-    $("#fpVistaS").textContent = `10% de desconto (de R$ ${DT.brl(tot)} por R$ ${DT.brl(vis)}) · pagamento único até o dia 10 de ${vg.de}`;
-    $("#fpAviso").textContent = `💡 O contrato é anual. Parcelar é só uma facilidade: são ${vg.meses} parcelas do valor cheio, de ${vg.de} a ${vg.ate}, inclusive dezembro e janeiro. Faltas, atestado e férias não diminuem as parcelas.`;
+    $("#fpVistaS").textContent = `5% de desconto (de R$ ${DT.brl(tot)} por R$ ${DT.brl(vis)}) · pagamento único até o dia 10 de ${vg.de}`;
+    $("#fpParcS").textContent = `Total do ano: R$ ${DT.brl(tot)}. Escolha em quantas vezes:`;
+    const ks = []; for (let k = 2; k <= vg.meses; k++) ks.push(k);
+    $("#fpChips").innerHTML = ks.map(k => `<label class="fpc"><input type="radio" name="formaPag" value="${k}" ${String(k) === marcado ? "checked" : ""}><b>${k}x</b><small>R$ ${DT.brl(parcelaDe(tot, k))}</small></label>`).join("");
+    if (marcado === "vista") document.querySelector('input[name="formaPag"][value="vista"]').checked = true;
+    $("#fpAviso").textContent = `💡 O contrato é anual (${vg.de} a ${vg.ate}). Parcelar é só uma facilidade: o valor do ano é o mesmo, só muda em quantas vezes divide, e as parcelas seguem mesmo nas férias de dezembro e janeiro. Faltas, atestado e férias não diminuem as parcelas. Só o pagamento à vista tem desconto.`;
   }
   document.addEventListener("change", e => { if (e.target.name === "formaPag") $("#formaPag .fp-ops").style.outline = "none"; });
   /* preço pela tabela: escola + período + trajeto de cada aluno (irmãos no mesmo horário têm preço próprio) */

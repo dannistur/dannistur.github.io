@@ -118,19 +118,19 @@
   /* "Ajustado pela Danni's Tur em 2026-10-29T08:40:12 · ..." → "Ajustado pela Danni's Tur em 29/10/2026 às 08:40 · ..." */
   const fmtAjuste = t => String(t || "").replace(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2})?/, (_, d, h) => `${fmtData(d)} às ${h}`);
   const r2 = n => Math.round(n * 100) / 100;
-  const valorVista = totalCheio => r2(totalCheio * 0.9);       // 10% de desconto no à vista
-  const valorCheio = totalVista => r2(totalVista / 0.9);
+  const valorVista = totalCheio => r2(totalCheio * 0.95);      // 5% de desconto no à vista
+  const valorCheio = totalVista => r2(totalVista / 0.95);
   const valorAceito = f => f.aceiteValores && Number(f.aceiteValores.mensalidade) ? (Math.round(Number(f.aceiteValores.parcelas)) === 1 ? `R$ ${brl(Number(f.aceiteValores.total))} à vista` : `R$ ${brl(Number(f.aceiteValores.mensalidade))} por mês`) : "";
 
   /* Cláusula 03. Contratos de antes de 16/12/2026 mantêm o texto que a família aceitou.
-     Depois: a família escolhe parcelado (valor cheio) ou à vista (1 parcela, 10% de desconto). */
+     Depois: a família escolhe parcelado (valor cheio, em quantas vezes quiser) ou à vista (1 parcela, 5% de desconto). */
   function clausula03(x, v, B){
     const n = Math.round(num(x.parcelas));
     if (x.dataContrato && String(x.dataContrato).slice(0,10) < "2026-12-16")
       return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que poderá ser pago à vista ou em ${B(x.parcelas,40)} parcelas mensais de R$ ${B(brl(num(x.mensalidade)),90)}, com pagamento do dia 1 ao dia 10 de cada mês.</p>`;
     if (n === 1)
-      return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(valorCheio(num(x.total))),90)}. O CONTRATANTE optou pelo pagamento à vista, com desconto de 10% (dez por cento), no valor de R$ ${B(brl(num(x.total)),90)}, a ser pago até o dia 10 de ${v.de}.</p>`;
-    return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que o CONTRATANTE optou por pagar parcelado, em ${B(x.parcelas,40)} parcelas mensais de R$ ${B(brl(num(x.mensalidade)),90)}, com pagamento do dia 1 ao dia 10 de cada mês. Cada parcela é uma fração do valor anual, sem desconto; o desconto de 10% (dez por cento) é concedido somente no pagamento à vista.</p>`;
+      return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(valorCheio(num(x.total))),90)}. O CONTRATANTE optou pelo pagamento à vista, com desconto de 5% (cinco por cento), no valor de R$ ${B(brl(num(x.total)),90)}, a ser pago até o dia 10 de ${v.de}.</p>`;
+    return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que o CONTRATANTE optou por pagar parcelado, em ${B(x.parcelas,40)} parcelas mensais de R$ ${B(brl(num(x.mensalidade)),90)}, com pagamento do dia 1 ao dia 10 de cada mês. Cada parcela é uma fração do valor anual, sem desconto; o desconto de 5% (cinco por cento) é concedido somente no pagamento à vista.</p>`;
   }
 
   /* ---------- contrato (um por família, todos os irmãos) ---------- */
