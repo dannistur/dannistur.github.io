@@ -8,6 +8,7 @@
   const ITENS = [
     {g:"Motor", k:"Troca de óleo completa", i:"🛢️", km:10000, m:6},
     {g:"Motor", k:"Kit correia dentada", i:"➰", km:60000, m:48},
+    {g:"Motor", k:"Correias", i:"🔗", km:40000, m:36},
     {g:"Motor", k:"Líquido de arrefecimento", i:"🌡️", km:40000, m:24},
     {g:"Freios", k:"Discos de freio", i:"💿", km:60000},
     {g:"Freios", k:"Fluido de freio", i:"💧", m:24},
@@ -45,7 +46,7 @@
   const mesesTxt = d => d < 61 ? `${d} dia${d === 1 ? "" : "s"}` : d < 365 * 2 ? `${Math.round(d / 30.4)} meses` : `${(d / 365).toFixed(1).replace(".", ",")} anos`;
   const placaFmt = p => /^[A-Z]{3}\d{4}$/.test(p) ? p.slice(0, 3) + "-" + p.slice(3) : p;
   const ordem = (a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.km - b.km || a.ms - b.ms;
-  const NOVO = {"Óleo do motor": "Troca de óleo completa", "Correias": "Kit correia dentada"}; /* registros com o nome antigo */
+  const NOVO = {"Óleo do motor": "Troca de óleo completa"}; /* registros com o nome antigo */
   const daVan = p => (D ? D.log : []).filter(l => l.placa === p).map(l => NOVO[l.item] ? Object.assign({}, l, {item: NOVO[l.item]}) : l).sort(ordem);
   function kmAtual(p){ let k = 0, d = ""; daVan(p).forEach(l => { if (l.km >= k){ k = l.km; d = l.data; } }); return {km: k, data: d}; }
   const ref = nome => ITENS.find(i => i.k === nome) || {k: nome, i: "🔧", g: "Outros"};
