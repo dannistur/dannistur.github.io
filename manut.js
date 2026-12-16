@@ -12,13 +12,16 @@
     {g:"Motor", k:"Filtro de ar do motor", i:"🌬️", km:20000, m:12},
     {g:"Motor", k:"Correias", i:"➰", km:60000, m:48},
     {g:"Motor", k:"Líquido de arrefecimento", i:"🌡️", km:40000, m:24},
-    {g:"Freios", k:"Pastilhas dianteiras", i:"🛑", km:30000},
-    {g:"Freios", k:"Pastilhas / lonas traseiras", i:"🛑", km:40000},
     {g:"Freios", k:"Discos de freio", i:"💿", km:60000},
     {g:"Freios", k:"Fluido de freio", i:"💧", m:24},
-    ...["dianteiro esquerdo", "dianteiro direito", "traseiro esquerdo", "traseiro direito"].map(l => ({g:"Pneus e suspensão", d:"pneu", k:"Pneu " + l, i:"🛞", km:50000, m:60})),
-    ...["dianteiro esquerdo", "dianteiro direito", "traseiro esquerdo", "traseiro direito"].map(l => ({g:"Pneus e suspensão", d:"rol", k:"Rolamento de roda " + l, i:"⚙️", km:80000})),
-    ...["esquerdo superior", "direito superior", "esquerdo inferior", "direito inferior"].map(l => ({g:"Pneus e suspensão", d:"pivo", k:"Pivô " + l, i:"🔧", km:60000})),
+    /* por eixo: troca sempre o par (os dois da frente ou os dois de trás) */
+    {g:"Pneus e suspensão", d:"F", l:"Pneus (par)", k:"Pneus dianteiros", i:"🛞", km:50000, m:60},
+    {g:"Pneus e suspensão", d:"F", l:"Pastilhas", k:"Pastilhas dianteiras", i:"🛑", km:30000},
+    {g:"Pneus e suspensão", d:"F", l:"Pivôs", k:"Pivôs", i:"🔧", km:60000},
+    {g:"Pneus e suspensão", d:"F", l:"Rolamentos", k:"Rolamentos dianteiros", i:"⚙️", km:80000},
+    {g:"Pneus e suspensão", d:"T", l:"Pneus (par)", k:"Pneus traseiros", i:"🛞", km:50000, m:60},
+    {g:"Pneus e suspensão", d:"T", l:"Pastilhas / lonas", k:"Pastilhas / lonas traseiras", i:"🛑", km:40000},
+    {g:"Pneus e suspensão", d:"T", l:"Rolamentos", k:"Rolamentos traseiros", i:"⚙️", km:80000},
     {g:"Pneus e suspensão", k:"Rodízio dos pneus", i:"🔄", km:10000},
     {g:"Pneus e suspensão", k:"Alinhamento e balanceamento", i:"📐", km:10000, m:6},
     {g:"Pneus e suspensão", k:"Amortecedores", i:"🔩", km:60000},
@@ -172,27 +175,33 @@
       </div>
       <div class="mn-leg"><span class="ok">Em dia</span><span class="breve">Trocar em breve</span><span class="venc">Passou do prazo</span><span class="sem">Sem registro</span></div>
       <section class="mn-grupo"><h3>Documentos</h3>${docs || `<p class="dica" style="margin:0">Nenhum documento cadastrado.</p>`}<button type="button" class="mn-bt sec" data-doc="">+ Documento</button></section>
-      ${Object.keys(grupos).map(g => `<section class="mn-grupo"><h3>${e(g)}</h3>${g === "Pneus e suspensão" ? diagrama(p, "pneu") + diagrama(p, "rol") + diagrama(p, "pivo") : ""}${grupos[g].map(n => linhaItem(p, n)).join("")}</section>`).join("")}
+      ${Object.keys(grupos).map(g => `<section class="mn-grupo"><h3>${e(g)}</h3>${g === "Pneus e suspensão" ? eixos(p) : ""}${grupos[g].map(n => linhaItem(p, n)).join("")}</section>`).join("")}
       <button type="button" class="mn-bt sec" data-novo>+ Outro serviço</button>
       ${historico(p)}`, empilha);
   }
-  /* desenho da van vista de cima (pneus e rolamentos: as 4 rodas) e do eixo dianteiro (pivôs): toca na roda/no pivô pra registrar */
-  function diagrama(p, d){
-    const its = ITENS.filter(i => i.d === d), tit = {pneu: "🛞 Pneus", rol: "⚙️ Rolamentos de roda", pivo: "🔧 Pivôs (suspensão dianteira)"}[d];
-    const bt = it => { const s = situacao(p, it.k), lb = it.k.replace(/^(Pneu|Rolamento de roda|Pivô) /, "");
-      return `<button type="button" class="mn-w ${s.cls}" data-item="${e(it.k)}"><b>${e(lb[0].toUpperCase() + lb.slice(1))}</b><small>${s.cls === "sem" ? "sem registro" : `${dataBR(s.ult.data)} · ${kmF(s.ult.km)} km`}</small><span class="st">${s.txt}</span></button>`; };
-    const cor = it => ({ok: "#1f9a55", breve: "#e0a000", venc: "#d93a2f", sem: "#9aa1ab"})[situacao(p, it.k).cls];
-    const svg = d === "pivo"
-      ? `<svg viewBox="0 0 120 150" aria-hidden="true"><text x="60" y="12" text-anchor="middle" font-size="10" font-weight="800" fill="#7a6a85">FRENTE ▲</text>
-          <rect x="8" y="40" width="22" height="70" rx="7" fill="#2a2e35"/><rect x="90" y="40" width="22" height="70" rx="7" fill="#2a2e35"/>
-          <rect x="30" y="71" width="60" height="8" rx="4" fill="#8a8f98"/>
-          <path d="M30 52 L58 60 M30 98 L58 90 M90 52 L62 60 M90 98 L62 90" stroke="#b9bec6" stroke-width="4" stroke-linecap="round"/>
-          <circle cx="34" cy="53" r="6" fill="${cor(its[0])}"/><circle cx="86" cy="53" r="6" fill="${cor(its[1])}"/><circle cx="34" cy="97" r="6" fill="${cor(its[2])}"/><circle cx="86" cy="97" r="6" fill="${cor(its[3])}"/></svg>`
-      : `<svg viewBox="0 0 120 190" aria-hidden="true"><text x="60" y="11" text-anchor="middle" font-size="10" font-weight="800" fill="#7a6a85">FRENTE ▲</text>
-          <rect x="22" y="18" width="76" height="166" rx="20" fill="#f4f1f6" stroke="#b9aec2" stroke-width="2.5"/><path d="M30 44 Q60 32 90 44 L86 62 Q60 54 34 62 Z" fill="#5d7690"/>
-          <rect x="10" y="38" width="16" height="34" rx="5" fill="${cor(its[0])}"/><rect x="94" y="38" width="16" height="34" rx="5" fill="${cor(its[1])}"/>
-          <rect x="10" y="130" width="16" height="34" rx="5" fill="${cor(its[2])}"/><rect x="94" y="130" width="16" height="34" rx="5" fill="${cor(its[3])}"/></svg>`;
-    return `<div class="mn-diag"><h4>${tit}</h4><div class="mn-dg">${bt(its[0])}<div class="mn-dsvg">${svg}</div>${bt(its[1])}${bt(its[2])}${bt(its[3])}</div></div>`;
+  /* van vista de cima com os dois eixos: cada eixo junta pneus (par), pastilhas, pivôs e rolamentos, com quanto falta pra trocar */
+  function eixos(p){
+    const COR = {ok: "#1f9a55", breve: "#e0a000", venc: "#d93a2f", sem: "#9aa1ab"}, peso = {venc: 3, breve: 2, ok: 1, sem: 0};
+    const pior = d => ITENS.filter(i => i.d === d).map(i => situacao(p, i.k).cls).sort((a, b) => peso[b] - peso[a])[0];
+    const falta = (it, s) => {
+      if (s.cls === "sem") return "sem registro";
+      const kmR = it.km ? it.km - s.rod : null, dR = it.m ? Math.round(it.m * 30.4 - s.dd) : null;
+      if ((kmR != null && kmR <= 0) || (dR != null && dR <= 0)) return kmR != null && kmR <= 0 ? `passou ${kmF(-kmR)} km` : `venceu há ${mesesTxt(-dR)}`;
+      return [kmR != null && `faltam ${kmF(kmR)} km`, dR != null && mesesTxt(dR)].filter(Boolean).join(" · ");
+    };
+    const bt = it => { const s = situacao(p, it.k), rest = s.cls === "sem" ? 0 : Math.max(0, 1 - s.fr);
+      return `<button type="button" class="mn-e ${s.cls}" data-item="${e(it.k)}"><span class="nm">${it.i} ${e(it.l)}</span><b>${falta(it, s)}</b>
+        <i class="bar"><i style="width:${Math.round(rest * 100)}%"></i></i><small>${s.cls === "sem" ? "toque pra registrar" : `última: ${dataBR(s.ult.data)} · ${kmF(s.ult.km)} km`}</small></button>`; };
+    const cf = COR[pior("F")], ct = COR[pior("T")];
+    return `<div class="mn-eixos">
+      <svg class="mn-top" viewBox="0 0 80 220" aria-hidden="true"><text x="40" y="10" text-anchor="middle" font-size="9" font-weight="800" fill="#7a6a85">FRENTE ▲</text>
+        <rect x="14" y="16" width="52" height="200" rx="16" fill="#f4f1f6" stroke="#b9aec2" stroke-width="2.5"/><path d="M19 40 Q40 30 61 40 L58 56 Q40 50 22 56 Z" fill="#5d7690"/>
+        <rect x="4" y="34" width="12" height="30" rx="4" fill="${cf}"/><rect x="64" y="34" width="12" height="30" rx="4" fill="${cf}"/>
+        <rect x="4" y="166" width="12" height="30" rx="4" fill="${ct}"/><rect x="64" y="166" width="12" height="30" rx="4" fill="${ct}"/>
+        <line x1="16" y1="49" x2="64" y2="49" stroke="${cf}" stroke-width="2" stroke-dasharray="3 3"/><line x1="16" y1="181" x2="64" y2="181" stroke="${ct}" stroke-width="2" stroke-dasharray="3 3"/></svg>
+      <div class="mn-ex"><h4>Eixo dianteiro (frente)</h4><div class="mn-eg">${ITENS.filter(i => i.d === "F").map(bt).join("")}</div></div>
+      <div class="mn-ex"><h4>Eixo traseiro</h4><div class="mn-eg">${ITENS.filter(i => i.d === "T").map(bt).join("")}</div></div>
+    </div>`;
   }
   function linhaItem(p, n){
     const r = ref(n), s = situacao(p, n);
@@ -217,7 +226,7 @@
     const quem0 = ls.get("dt-mot-quem") || "";
     tela(`<div class="mn-topo"><button type="button" class="mn-voltar" data-volta>‹ ${e(placaFmt(p))}</button><button type="button" class="mn-x" data-fecha aria-label="Fechar">✕</button></div>
       <div class="mn-ithead"><span class="ic">${nome === KM_PAINEL ? "📟" : r.i}</span><div><h2>${novo ? "Outro serviço" : e(nome)}</h2>
-        <small>${nome === KM_PAINEL ? "O KM que aparece no painel da van hoje." : r.km || r.m ? `Referência: trocar a cada ${[r.km && kmF(r.km) + " km", r.m && r.m + " meses"].filter(Boolean).join(" ou ")} (o que vier primeiro). Vale o manual da van.` : "Registre cada troca pra ter o histórico."}</small></div></div>
+        <small>${/^Pneus (dianteiros|traseiros)$/.test(nome) ? "Os dois pneus do eixo, trocados juntos. " : ""}${nome === KM_PAINEL ? "O KM que aparece no painel da van hoje." : r.km || r.m ? `Referência: trocar a cada ${[r.km && kmF(r.km) + " km", r.m && r.m + " meses"].filter(Boolean).join(" ou ")} (o que vier primeiro). Vale o manual da van.` : "Registre cada troca pra ter o histórico."}</small></div></div>
       ${s && s.cls !== "sem" ? `<div class="mn-sit ${s.cls}"><b>${s.txt}</b><span>Última: ${dataBR(s.ult.data)} com ${kmF(s.ult.km)} km. Rodou ${kmF(s.rod)} km em ${mesesTxt(s.dd)} desde então.</span>${s.temRef ? `<span>${e(s.falta)}</span>` : ""}
         ${s.media ? `<span class="med">📊 Vocês trocam em média a cada <b>${kmF(s.media.km)} km</b> e <b>${mesesTxt(Math.round(s.media.d))}</b>.</span>` : ""}</div>` : ""}
       <form class="mn-form" id="mnForm">
