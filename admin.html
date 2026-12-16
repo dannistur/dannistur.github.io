@@ -448,6 +448,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
             <button class="btn btn-sec" type="button" id="bImprimir">Imprimir contrato</button>
             <button class="btn btn-link" type="button" id="bRecebido" hidden>Marcar contrato impresso como recebido</button>
             <button class="btn btn-link" type="button" id="bCancelar">Cancelar esta renovação</button>
+            <button class="btn btn-link" type="button" id="bExcluir" style="color:#b3261e">🗑️ Excluir este contrato</button>
           </div>
         </div>
       </div>
@@ -456,6 +457,15 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
   </section>
 </div>
 
+<dialog id="dlgExcluir" aria-labelledby="dxTit" style="border:0;border-radius:18px;padding:22px;width:min(420px,100vw - 24px)">
+  <h3 id="dxTit" style="margin:0 0 8px">Excluir contrato?</h3>
+  <p id="dxTxt" style="margin:0 0 18px"></p>
+  <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+    <button class="btn btn-sec" type="button" id="dxNao">Não</button>
+    <button class="btn" type="button" id="dxSim" style="background:#b3261e;border-color:#b3261e;color:#fff">Sim, excluir</button>
+  </div>
+  <p class="msg-err" id="dxErr" role="alert" style="margin:10px 0 0"></p>
+</dialog>
 <dialog id="dlgCartao" aria-labelledby="dcTit">
   <div class="dc">
     <h3 id="dcTit" style="font-size:20px">Cartão de aniversário</h3>
@@ -1302,6 +1312,23 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     $("#bCancelar").dataset.conf=""; mudaStatus("cancelado");
   };
   $("#voltar").onclick = ()=>{ $("#detalhe").hidden = true; $("#painel").hidden = false; desenha(); };
+  /* excluir contrato: pergunta Sim/Não; o servidor guarda uma cópia na aba "Excluídos" da planilha */
+  $("#bExcluir").onclick = ()=>{
+    if (!atual) return;
+    $("#dxTxt").innerHTML = `Tem certeza que quer <b>excluir</b> o contrato de <b>${esc(atual.responsavel)}</b> (${atual.alunos.map(a => esc(a.nome)).join(", ")})?<br><small>Ele sai da lista. Uma cópia fica guardada na aba "Excluídos" da planilha.</small>`;
+    $("#dxErr").textContent = ""; $("#dxSim").disabled = false; $("#dxSim").textContent = "Sim, excluir";
+    $("#dlgExcluir").showModal();
+  };
+  $("#dxNao").onclick = ()=> $("#dlgExcluir").close();
+  $("#dxSim").onclick = async ()=>{
+    $("#dxSim").disabled = true; $("#dxSim").textContent = "Excluindo…";
+    try {
+      await api("admin_excluir", {senha, id: atual.id});
+      familias = familias.filter(f => f.id !== atual.id); atual = null;
+      $("#dlgExcluir").close(); $("#detalhe").hidden = true; $("#painel").hidden = false; desenha(); resumoVans();
+      $("#painelMsg").textContent = "🗑️ Contrato excluído.";
+    } catch(err){ $("#dxSim").disabled = false; $("#dxSim").textContent = "Sim, excluir"; $("#dxErr").textContent = err.message || "Não consegui excluir. Confira a internet."; }
+  };
 
   /* ---------- minha assinatura ---------- */
   const padD = DT.padAssinatura($("#padDannis"), $("#cvDannis"), () => { $("#salvaDannis").disabled = !padD.feita(); });
@@ -1388,6 +1415,6 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 <script src="novo-contrato.js?v=1"></script>
 <script src="embarque-adm.js?v=21"></script>
 <script src="frota-adm.js?v=2"></script>
-<script src="assist-adm.js?v=2"></script>
+<script src="assist-adm.js?v=3"></script>
 </body>
 </html>

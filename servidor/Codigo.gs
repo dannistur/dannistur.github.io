@@ -41,6 +41,7 @@ function doPost(e){
       case "admin_lista":      admin_(req); return json_(lista_());
       case "admin_salvar":     admin_(req); return json_(salvar_(req));
       case "admin_status":     admin_(req); return json_(mudaStatus_(req));
+      case "admin_excluir":    admin_(req); return json_(excluiContrato_(req));
       case "admin_minha_assinatura": admin_(req); return json_(minhaAssinatura_(req));
       case "admin_assinar_dannis": admin_(req); return json_(assinarDannis_(req));
       case "cinema_inscrever": return json_(cineInscrever_(req.dados));
@@ -456,6 +457,19 @@ function adminEditar_(req){
   } finally { lock.releaseLock(); }
 }
 
+/* excluir contrato: a linha sai da lista, mas uma cópia fica guardada na aba "Excluídos" (dá pra recuperar se precisar) */
+function excluiContrato_(req){
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const r = porId_(req.id); if (!r) throw erro_("Cadastro não encontrado.");
+    const sh = aba_(), linha = sh.getRange(r.linha, 1, 1, sh.getLastColumn()).getValues()[0];
+    const ss = planilha_(); let bk = ss.getSheetByName("Excluídos");
+    if (!bk){ bk = ss.insertSheet("Excluídos"); bk.appendRow(["excluido_em"].concat(COLS)); }
+    bk.appendRow([agora_()].concat(linha));
+    sh.deleteRow(r.linha);
+  } finally { lock.releaseLock(); }
+  return {ok:true};
+}
 function mudaStatus_(req){
   const r = porId_(req.id); if (!r) throw erro_("Cadastro não encontrado.");
   const ok = Object.keys(STATUS).map(k => STATUS[k]); if (ok.indexOf(req.status) < 0) throw erro_("Status inválido.");
@@ -1257,22 +1271,23 @@ const histLimpo_ = h => {
   return out;
 };
 function iaSistema_(a){
-  const troca = s => String(s || "").replace(/\{tabela\}/g, a.tabela || "").replace(/\{pix\}/g, "Pix (CNPJ): *18.366.932/0001-18* – Daniel Alves Gesualdo ME")
+  const troca = s => String(s || "").replace(/\{tabela\}/g, "(os valores a equipe da Danni's informa)").replace(/\{pix\}/g, "Pix (CNPJ): *18.366.932/0001-18* – Daniel Alves Gesualdo ME")
     .replace(/\{link\}/g, "https://dannistur.github.io/renovacao.html");
   return [
     "Você é o assistente virtual da Danni's Tur, empresa de vans de Sumaré/SP: transporte escolar há 25 anos e fretamento (viagens, excursões, eventos).",
     "Você conversa pelo WhatsApp da empresa. Escreva em português do Brasil, curto (até 5 linhas), simpático, no máximo 1 emoji por mensagem. Use *negrito* do WhatsApp só quando ajudar. Faça no máximo 2 perguntas por mensagem.",
     "Hoje é " + Utilities.formatDate(new Date(), FUSO, "dd/MM/yyyy") + ".",
     "",
-    "INFORMAÇÕES QUE A DANNI'S ESCREVEU (use só isto; nunca invente preço, horário, regra, desconto ou promessa):",
+    "INFORMAÇÕES QUE A DANNI'S ESCREVEU (use só isto; nunca invente horário, regra, desconto ou promessa):",
+    "REGRA DE OURO: você NUNCA diz valor, preço, mensalidade ou orçamento, nem de viagem nem de transporte escolar, mesmo que a pessoa insista. Quem passa o valor é a equipe da Danni's, porque depende do bairro e do trajeto.",
     "Boas-vindas: " + troca(a.boas),
     (a.topicos || []).map(x => "### " + x.t + "\n" + troca(x.r)).join("\n\n"),
-    a.tabela ? "### Tabela de preços 2027 (mensalidade do transporte escolar)\n" + a.tabela : "",
+
     a.regras ? "### Recados da Danni's pro assistente\n" + a.regras : "",
     "",
     "COMO ATENDER:",
     "1) VIAGEM / FRETAMENTO / EXCURSÃO / EVENTO: não dê preço. Vá perguntando até saber: local de saída, destino, data, horário de ida, horário de volta (ou se é só ida), quantas pessoas e o nome de quem está pedindo. Quando tiver tudo, diga que a equipe vai montar o orçamento e responder aqui mesmo, e termine com a linha [[ORCAMENTO: resumo numa linha com todos os dados]].",
-    "2) TRANSPORTE ESCOLAR: pergunte a escola, o bairro onde mora, o período (manhã, tarde ou integral) e se é ida e volta. Se a escola estiver na tabela, diga o valor da tabela. O contrato é feito pelo link https://dannistur.github.io/renovacao.html. Quando souber escola, bairro e período, termine com a linha [[ESCOLAR: resumo numa linha]]. Vaga e horário quem confirma é a equipe.",
+    "2) TRANSPORTE ESCOLAR: não diga valor. Vá perguntando até saber: a escola, o endereço (rua e bairro), o período (manhã, tarde ou integral), se é ida e volta ou só um trajeto, a idade ou série da criança e o nome do responsável. Quando tiver tudo, diga que a equipe vai ver a rota e passar o valor aqui mesmo, e termine com a linha [[ESCOLAR: resumo numa linha com todos os dados]]. Vaga e horário quem confirma é a equipe.",
     "3) Se pedirem pra falar com alguém, reclamarem, falarem de atraso, cancelamento, acidente, criança esquecida ou algo que você não sabe, diga que vai chamar a equipe e termine com a linha [[ATENDENTE: motivo em poucas palavras]].",
     "4) Nunca peça CPF, documentos ou dados de cartão. Nunca confirme reserva, vaga ou desconto. Não fale de assuntos fora da Danni's.",
     "5) Se a pessoa só cumprimentou, mande as boas-vindas e pergunte se é transporte escolar ou viagem/fretamento.",
