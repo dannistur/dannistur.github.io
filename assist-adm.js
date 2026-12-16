@@ -13,7 +13,7 @@
     topicos: [
       {t: "Viagens e fretamento", r: "🚌 A Danni's faz viagens, excursões e transporte pra eventos.\nPra montar o orçamento a gente precisa saber: de onde sai, pra onde vai, o dia, o horário de ida e de volta e quantas pessoas vão."},
       {t: "Preciso de van escolar", r: "🏫 Que bom! Me conta qual é a escola, o endereço (rua e bairro), o período (manhã, tarde ou integral) e a idade da criança. A equipe vê a rota e te passa o valor certinho."},
-      {t: "Valores", r: "💰 O valor depende da escola, do bairro e do período, por isso quem passa é a equipe da Danni's.\nO contrato é anual (fevereiro a janeiro). À vista tem *5% de desconto*; parcelado é o valor cheio, em quantas vezes você escolher."},
+      {t: "Valores", r: "💰 O valor depende da escola, do bairro e do período, por isso quem passa é a equipe da Danni's.\nO contrato é anual (fevereiro a janeiro). À vista tem *5% de desconto* pra quem fecha em dezembro, janeiro ou fevereiro; parcelado é o valor cheio, em quantas vezes você escolher."},
       {t: "Renovar ou fazer o contrato", r: "📝 O contrato agora é *todo online*!\nÉ só entrar no link, preencher os dados do aluno e aceitar pelo celular:\n{link}\n\nDepois a gente te manda a via assinada aqui no WhatsApp ✅"},
       {t: "Pagamento e Pix", r: "💳 As parcelas vencem *do dia 1 ao dia 10* de cada mês.\n{pix}\n\nDepois de pagar, manda o comprovante aqui, por favor 🙏"},
       {t: "Por que pago dezembro e janeiro?", r: "📅 O transporte escolar tem *valor anual*, de fevereiro a janeiro. Pra facilitar, ele é dividido em parcelas mensais, mas não é cobrado por dia de uso.\nPor isso férias, faltas e atestado não diminuem as parcelas: está tudo no contrato que você assinou."},

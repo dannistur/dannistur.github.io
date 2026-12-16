@@ -481,7 +481,7 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 
 <div id="printArea"></div>
 
-<script src="comum.js?v=26"></script>
+<script src="comum.js?v=27"></script>
 <script src="cartao.js?v=1"></script>
 <script>
 (function(){
@@ -1278,10 +1278,10 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
     if (!t && (atual.alunos || []).some(a => a.especial)){ el.className = ""; el.innerHTML = `⭐ <b>Condição especial</b> (a família escolheu "Outra escola"): valor combinado, a tabela não entra.`; return; }
     if (!t){ el.className = ""; el.innerHTML = `<b>Tabela</b> sem preço pra essa escola/combinação: valor combinado.`; return; }
     const n = +$("#xParc").value, mes = +$("#xMeses").value || 0, n1 = n === 1;
-    const ref = n1 ? DT.valorVista(t.valor * mes) : n > 1 && n !== mes ? Math.floor(t.valor * mes * 100 / n) / 100 : t.valor;
+    const ref = n1 ? DT.valorVista(t.valor * mes, $("#xData").value) : n > 1 && n !== mes ? Math.floor(t.valor * mes * 100 / n) / 100 : t.valor;
     const igual = Math.abs(ref - pv) < .005;
     el.className = igual ? "" : "aviso-tab";
-    el.innerHTML = `<b>Tabela</b> R$ ${brl(t.valor)} (${esc(t.conta)})${n1 ? ` · à vista com 5%: R$ ${brl(ref)}` : ref !== t.valor ? ` · em ${n}x: R$ ${brl(ref)}` : ""}${igual ? " ✓" : ` · ⚠️ o contrato está com R$ ${brl(pv) || "0,00"}`}`;
+    el.innerHTML = `<b>Tabela</b> R$ ${brl(t.valor)} (${esc(t.conta)})${n1 ? ` · à vista${DT.descVista($("#xData").value) ? " com 5%" : ""}: R$ ${brl(ref)}` : ref !== t.valor ? ` · em ${n}x: R$ ${brl(ref)}` : ""}${igual ? " ✓" : ` · ⚠️ o contrato está com R$ ${brl(pv) || "0,00"}`}`;
   }
   const recalc = ()=>{ const pv=num($("#xPv").value), n=+$("#xParc").value; if (pv && n && !$("#xTot").dataset.manual) $("#xTot").value = brl(pv*n); previa(); };
   $("#xIni").onchange = ()=>{ const vg = vigencia(null, +$("#xIni").value); $("#xMeses").value = vg.meses; $("#xParc").value = vg.meses; recalc(); };
@@ -1415,6 +1415,6 @@ dialog#dlgCartao::backdrop{background:rgba(31,26,33,.65)}
 <script src="novo-contrato.js?v=1"></script>
 <script src="embarque-adm.js?v=21"></script>
 <script src="frota-adm.js?v=2"></script>
-<script src="assist-adm.js?v=3"></script>
+<script src="assist-adm.js?v=4"></script>
 </body>
 </html>

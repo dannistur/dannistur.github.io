@@ -211,7 +211,7 @@
 
 <div id="printArea"><p style="font:16px Arial;padding:40px;text-align:center">O contrato só pode ser impresso depois que a Danni's Tur liberar, pelo link do seu contrato.</p></div>
 
-<script src="comum.js?v=26"></script>
+<script src="comum.js?v=27"></script>
 <script>
 (function(){
   const $ = s => document.querySelector(s);
@@ -403,7 +403,7 @@
       if (existe){ avisoJaTem($("#e2Err")); return; }
     }
     const vg = DT.vigencia(dados.dataCadastro);
-    const cheio = mens * vg.meses, vista = DT.valorVista(cheio);   // à vista = 1 parcela com 5% de desconto sobre o valor cheio do ano
+    const cheio = mens * vg.meses, vista = DT.valorVista(cheio, hojeISO());   // à vista = 1 parcela com 5% de desconto sobre o valor cheio do ano
     const k = forma === "vista" ? 1 : Math.min(Math.max(+forma || vg.meses, 2), vg.meses), pk = k === vg.meses ? mens : parcelaDe(cheio, k);
     dados.valores = k === 1
       ? {ini:vg.ini, mensalidade:vista, parcelas:1, total:vista, dataContrato:hojeISO()}
@@ -421,7 +421,7 @@
     L.push(["Endereço", `${dados.rua} – ${dados.bairro} – ${dados.cidade} – CEP ${dados.cep}`]);
     dados.alunos.forEach((a,i)=>L.push([dados.alunos.length>1?`Aluno ${i+1}`:"Aluno", `${a.nome} · nasc. ${fmtData(a.nasc)}\n${a.escola} · ${a.periodo} · ${a.trajeto}${a.tio ? `\n🚐 Vai com ${a.tio}` : ""}`]));
     L.push(["Valor", dados.valores.parcelas === 1
-      ? `À vista com 5% de desconto: R$ ${DT.brl(dados.valores.total)} (valor cheio do ano: R$ ${DT.brl(DT.valorCheio(dados.valores.total))})`
+      ? (DT.descVista(dados.valores.dataContrato) ? `À vista com 5% de desconto: R$ ${DT.brl(dados.valores.total)} (valor cheio do ano: R$ ${DT.brl(DT.valorCheio(dados.valores.total, dados.valores.dataContrato))})` : `À vista (parcela única): R$ ${DT.brl(dados.valores.total)}`)
       : `Parcelado: ${dados.valores.parcelas}x de R$ ${DT.brl(dados.valores.mensalidade)} (${DT.vigencia(dados.dataCadastro).de} a ${DT.vigencia(dados.dataCadastro).ate}) · total R$ ${DT.brl(dados.valores.total)}`]);
     if (dados.obs) L.push(["Observações", dados.obs]);
     $("#resumo").innerHTML = L.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v).replace(/\n/g,"<br>")}</dd></div>`).join("");
@@ -440,14 +440,14 @@
     const m = DT.num($("#rValor").value), vg = DT.vigencia(hojeISO()), box = $("#formaPag");
     box.hidden = !(m >= 50);
     if (box.hidden) return;
-    const tot = m * vg.meses, vis = DT.valorVista(tot), marcado = (document.querySelector('input[name="formaPag"]:checked') || {}).value;
+    const tot = m * vg.meses, dsc = DT.descVista(hojeISO()), vis = DT.valorVista(tot, hojeISO()), marcado = (document.querySelector('input[name="formaPag"]:checked') || {}).value;
     $("#fpVistaT").textContent = `À vista: R$ ${DT.brl(vis)}`;
-    $("#fpVistaS").textContent = `5% de desconto (de R$ ${DT.brl(tot)} por R$ ${DT.brl(vis)}) · pagamento único até o dia 10 de ${vg.de}`;
+    $("#fpVistaS").textContent = dsc ? `5% de desconto pra quem fecha até fevereiro (de R$ ${DT.brl(tot)} por R$ ${DT.brl(vis)}) · pagamento único até o dia 10 de ${vg.de}` : `Pagamento único até o dia 10 de ${vg.de}`;
     $("#fpParcS").textContent = `Total do ano: R$ ${DT.brl(tot)}. Escolha em quantas vezes:`;
     const ks = []; for (let k = 2; k <= vg.meses; k++) ks.push(k);
     $("#fpChips").innerHTML = ks.map(k => `<label class="fpc"><input type="radio" name="formaPag" value="${k}" ${String(k) === marcado ? "checked" : ""}><b>${k}x</b><small>R$ ${DT.brl(parcelaDe(tot, k))}</small></label>`).join("");
     if (marcado === "vista") document.querySelector('input[name="formaPag"][value="vista"]').checked = true;
-    $("#fpAviso").textContent = `💡 O contrato é anual (${vg.de} a ${vg.ate}). Parcelar é só uma facilidade: o valor do ano é o mesmo, só muda em quantas vezes divide, e as parcelas seguem mesmo nas férias de dezembro e janeiro. Faltas, atestado e férias não diminuem as parcelas. Só o pagamento à vista tem desconto.`;
+    $("#fpAviso").textContent = `💡 O contrato é anual (${vg.de} a ${vg.ate}). Parcelar é só uma facilidade: o valor do ano é o mesmo, só muda em quantas vezes divide, e as parcelas seguem mesmo nas férias de dezembro e janeiro. Faltas, atestado e férias não diminuem as parcelas.${dsc ? " Só o pagamento à vista tem desconto." : ""}`;
   }
   document.addEventListener("change", e => { if (e.target.name === "formaPag") $("#formaPag .fp-ops").style.outline = "none"; });
   /* preço pela tabela: escola + período + trajeto de cada aluno (irmãos no mesmo horário têm preço próprio) */

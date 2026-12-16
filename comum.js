@@ -118,8 +118,10 @@
   /* "Ajustado pela Danni's Tur em 2026-10-29T08:40:12 · ..." → "Ajustado pela Danni's Tur em 29/10/2026 às 08:40 · ..." */
   const fmtAjuste = t => String(t || "").replace(/(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2})?/, (_, d, h) => `${fmtData(d)} às ${h}`);
   const r2 = n => Math.round(n * 100) / 100;
-  const valorVista = totalCheio => r2(totalCheio * 0.95);      // 5% de desconto no à vista
-  const valorCheio = totalVista => r2(totalVista / 0.95);
+  /* desconto no à vista: 5% só pra quem fecha em dezembro, janeiro ou fevereiro; depois disso, preço normal */
+  const descVista = iso => [12, 1, 2].includes(+String(iso || hojeISO()).slice(5, 7)) ? 0.05 : 0;
+  const valorVista = (totalCheio, iso) => r2(totalCheio * (1 - descVista(iso)));
+  const valorCheio = (totalVista, iso) => r2(totalVista / (1 - descVista(iso)));
   const valorAceito = f => f.aceiteValores && Number(f.aceiteValores.mensalidade) ? (Math.round(Number(f.aceiteValores.parcelas)) === 1 ? `R$ ${brl(Number(f.aceiteValores.total))} à vista` : `R$ ${brl(Number(f.aceiteValores.mensalidade))} por mês`) : "";
 
   /* Cláusula 03. Contratos de antes de 16/12/2026 mantêm o texto que a família aceitou.
@@ -128,9 +130,12 @@
     const n = Math.round(num(x.parcelas));
     if (x.dataContrato && String(x.dataContrato).slice(0,10) < "2026-12-16")
       return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que poderá ser pago à vista ou em ${B(x.parcelas,40)} parcelas mensais de R$ ${B(brl(num(x.mensalidade)),90)}, com pagamento do dia 1 ao dia 10 de cada mês.</p>`;
+    const dsc = descVista(x.dataContrato);
     if (n === 1)
-      return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(valorCheio(num(x.total))),90)}. O CONTRATANTE optou pelo pagamento à vista, com desconto de 5% (cinco por cento), no valor de R$ ${B(brl(num(x.total)),90)}, a ser pago até o dia 10 de ${v.de}.</p>`;
-    return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que o CONTRATANTE optou por pagar parcelado, em ${B(x.parcelas,40)} parcelas mensais de R$ ${B(brl(num(x.mensalidade)),90)}, com pagamento do dia 1 ao dia 10 de cada mês. Cada parcela é uma fração do valor anual, sem desconto; o desconto de 5% (cinco por cento) é concedido somente no pagamento à vista.</p>`;
+      return dsc
+        ? `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(valorCheio(num(x.total), x.dataContrato)),90)}. O CONTRATANTE optou pelo pagamento à vista, com desconto de 5% (cinco por cento), no valor de R$ ${B(brl(num(x.total)),90)}, a ser pago até o dia 10 de ${v.de}.</p>`
+        : `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que o CONTRATANTE optou por pagar à vista, em parcela única, até o dia 10 de ${v.de}.</p>`;
+    return `<p class="ct-cl"><b>Cláusula 03.</b> O valor total do transporte referente ao ano letivo é de R$ ${B(brl(num(x.total)),90)}, que o CONTRATANTE optou por pagar parcelado, em ${B(x.parcelas,40)} parcelas mensais de R$ ${B(brl(num(x.mensalidade)),90)}, com pagamento do dia 1 ao dia 10 de cada mês. Cada parcela é uma fração do valor anual${dsc ? ", sem desconto; o desconto de 5% (cinco por cento) é concedido somente no pagamento à vista" : ""}.</p>`;
   }
 
   /* ---------- contrato (um por família, todos os irmãos) ---------- */
@@ -390,7 +395,7 @@
     return {ajusta, feita, imagem, limpa, desfaz, vazio: () => !tracos.length};
   }
 
-  window.DT = {padAssinatura, valorVista, valorCheio, API, ZAP_DANNIS, PIX, pixCopiaCola, CONTRATADO, ESCOLAS, PRECOS, BAIRROS_FAM, precoFam, precoTabela, MESES, INI, FIM, nomeMes, esc, fmtData, brl, num, hojeISO, vigencia, idade,
+  window.DT = {padAssinatura, descVista, valorVista, valorCheio, API, ZAP_DANNIS, PIX, pixCopiaCola, CONTRATADO, ESCOLAS, PRECOS, BAIRROS_FAM, precoFam, precoTabela, MESES, INI, FIM, nomeMes, esc, fmtData, brl, num, hojeISO, vigencia, idade,
                pdfSo, maskCpf, maskTel, cpfValido, soDigitos, zapLink, contratoHTML, contratoPDF, nomePDF, carregaPdfLib, fmtAjuste, api, preparaImpressao, linkContrato, musicaFundo};
   /* Pix "copia e cola" (BR Code estático, padrão do Banco Central) com valor */
   function pixCopiaCola({chave, nome, cidade, valor, txid}){
