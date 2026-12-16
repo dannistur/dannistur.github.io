@@ -61,6 +61,8 @@ function doPost(e){
       case "emb_marcar":       return json_(embMarcar_(req));
       case "convite":          return json_(conviteVer_(req));
       case "admin_mensal":     admin_(req); return json_(mensLista_());
+      case "admin_assist":     admin_(req); return json_({ok:true, assist: assistLe_()});
+      case "admin_assist_salvar": admin_(req); return json_(assistSalva_(req));
       case "admin_frota":      admin_(req); return json_({ok:true, frota: frotaLe_()});
       case "admin_frota_salvar": admin_(req); return json_(frotaSalva_(req));
       case "admin_frota_foto": admin_(req); return json_(frotaFoto_(req));
@@ -1203,6 +1205,16 @@ function motAlunos_(){
   });
   out.sort((x, y) => x.n.localeCompare(y.n, "pt-BR"));
   return {ok:true, alunos: out};
+}
+/* ===================== assistente do WhatsApp: respostas escritas pela Danni's (o robô usa quando for ligado) ===================== */
+function assistLe_(){ try { const a = JSON.parse(cfg_("zap_assist") || "null"); return a && Array.isArray(a.topicos) ? a : null; } catch(e){ return null; } }
+function assistSalva_(req){
+  const a = req.assist || {}, txt = (v, m) => String(v == null ? "" : v).replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f]/g, " ").trim().slice(0, m);
+  const out = {boas: txt(a.boas, 600), nao: txt(a.nao, 400),
+    topicos: (Array.isArray(a.topicos) ? a.topicos : []).slice(0, 15).map(x => ({t: txt(x.t, 40), r: txt(x.r, 1500)})).filter(x => x.t && x.r)};
+  if (!out.topicos.length) throw erro_("Coloque pelo menos uma resposta.");
+  setCfg_("zap_assist", JSON.stringify(out));
+  return {ok:true, assist: out};
 }
 /* ===================== manutenção das vans (área dos motoristas) =====================
    Cada troca/serviço é uma linha na aba "Manutencao" (placa, serviço, km, data). O KM do painel entra como serviço "KM do painel".
