@@ -375,7 +375,8 @@
     atualizaPreco();
     const mens = DT.num($("#rValor").value); req($("#rValor"), mens >= 50 && mens <= 20000);
     if (!(mens >= 50 && mens <= 20000) && $("#rValor").value) motivo = "Confira o valor da mensalidade.";
-    const forma = (document.querySelector('input[name="formaPag"]:checked') || {}).value;
+    let forma = (document.querySelector('input[name="formaPag"]:checked') || {}).value;
+    if (forma === "vista" && !DT.descVista(hojeISO())) forma = "";
     if (mens >= 50 && !forma){ ok = false; const g = $("#formaPag .fp-ops"); g.style.outline = "2px solid var(--erro)"; g.style.outlineOffset = "4px"; g.style.borderRadius = "14px"; primeiro = primeiro || g; if (motivo === "Preencha os campos destacados.") motivo = "Escolha a forma de pagamento: à vista ou em quantas parcelas."; }
     const alunos = [];
     document.querySelectorAll("#alunos .aluno").forEach(c=>{
@@ -446,7 +447,9 @@
     $("#fpParcS").textContent = `Total do ano: R$ ${DT.brl(tot)}. Escolha em quantas vezes:`;
     const ks = []; for (let k = 2; k <= vg.meses; k++) ks.push(k);
     $("#fpChips").innerHTML = ks.map(k => `<label class="fpc"><input type="radio" name="formaPag" value="${k}" ${String(k) === marcado ? "checked" : ""}><b>${k}x</b><small>R$ ${DT.brl(parcelaDe(tot, k))}</small></label>`).join("");
-    if (marcado === "vista") document.querySelector('input[name="formaPag"][value="vista"]').checked = true;
+    const rv = document.querySelector('input[name="formaPag"][value="vista"]');
+    rv.closest("label").style.display = dsc ? "" : "none";   // à vista só em dezembro, janeiro e fevereiro (com 5%); de março em diante, só parcelado
+    rv.checked = dsc && marcado === "vista";
     $("#fpAviso").textContent = `💡 O contrato é anual (${vg.de} a ${vg.ate}). Parcelar é só uma facilidade: o valor do ano é o mesmo, só muda em quantas vezes divide, e as parcelas seguem mesmo nas férias de dezembro e janeiro. Faltas, atestado e férias não diminuem as parcelas.${dsc ? " Só o pagamento à vista tem desconto." : ""}`;
   }
   document.addEventListener("change", e => { if (e.target.name === "formaPag") $("#formaPag .fp-ops").style.outline = "none"; });
