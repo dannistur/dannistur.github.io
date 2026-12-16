@@ -16,7 +16,9 @@
     {g:"Freios", k:"Pastilhas / lonas traseiras", i:"🛑", km:40000},
     {g:"Freios", k:"Discos de freio", i:"💿", km:60000},
     {g:"Freios", k:"Fluido de freio", i:"💧", m:24},
-    {g:"Pneus e suspensão", k:"Pneus", i:"🛞", km:50000, m:60},
+    ...["dianteiro esquerdo", "dianteiro direito", "traseiro esquerdo", "traseiro direito"].map(l => ({g:"Pneus e suspensão", d:"pneu", k:"Pneu " + l, i:"🛞", km:50000, m:60})),
+    ...["dianteiro esquerdo", "dianteiro direito", "traseiro esquerdo", "traseiro direito"].map(l => ({g:"Pneus e suspensão", d:"rol", k:"Rolamento de roda " + l, i:"⚙️", km:80000})),
+    ...["esquerdo superior", "direito superior", "esquerdo inferior", "direito inferior"].map(l => ({g:"Pneus e suspensão", d:"pivo", k:"Pivô " + l, i:"🔧", km:60000})),
     {g:"Pneus e suspensão", k:"Rodízio dos pneus", i:"🔄", km:10000},
     {g:"Pneus e suspensão", k:"Alinhamento e balanceamento", i:"📐", km:10000, m:6},
     {g:"Pneus e suspensão", k:"Amortecedores", i:"🔩", km:60000},
@@ -156,7 +158,7 @@
     vanAberta = p; itemAberto = "";
     const v = D.vans.find(x => x.placa === p); if (!v) return;
     const k = kmAtual(p), grupos = {};
-    ITENS.forEach(i => (grupos[i.g] = grupos[i.g] || []).push(i.k));
+    ITENS.forEach(i => { if (!i.d) (grupos[i.g] = grupos[i.g] || []).push(i.k); });
     [...new Set(daVan(p).map(l => l.item))].filter(n => n !== KM_PAINEL && !ITENS.some(i => i.k === n)).forEach(n => (grupos.Outros = grupos.Outros || []).push(n));
     const docs = (v.docs || []).map((d, i) => { const s = docSit(d);
       return `<button type="button" class="mn-it ${s.cls}" data-doc="${i}"><span class="ic">📄</span>
@@ -170,9 +172,27 @@
       </div>
       <div class="mn-leg"><span class="ok">Em dia</span><span class="breve">Trocar em breve</span><span class="venc">Passou do prazo</span><span class="sem">Sem registro</span></div>
       <section class="mn-grupo"><h3>Documentos</h3>${docs || `<p class="dica" style="margin:0">Nenhum documento cadastrado.</p>`}<button type="button" class="mn-bt sec" data-doc="">+ Documento</button></section>
-      ${Object.keys(grupos).map(g => `<section class="mn-grupo"><h3>${e(g)}</h3>${grupos[g].map(n => linhaItem(p, n)).join("")}</section>`).join("")}
+      ${Object.keys(grupos).map(g => `<section class="mn-grupo"><h3>${e(g)}</h3>${g === "Pneus e suspensão" ? diagrama(p, "pneu") + diagrama(p, "rol") + diagrama(p, "pivo") : ""}${grupos[g].map(n => linhaItem(p, n)).join("")}</section>`).join("")}
       <button type="button" class="mn-bt sec" data-novo>+ Outro serviço</button>
       ${historico(p)}`, empilha);
+  }
+  /* desenho da van vista de cima (pneus e rolamentos: as 4 rodas) e do eixo dianteiro (pivôs): toca na roda/no pivô pra registrar */
+  function diagrama(p, d){
+    const its = ITENS.filter(i => i.d === d), tit = {pneu: "🛞 Pneus", rol: "⚙️ Rolamentos de roda", pivo: "🔧 Pivôs (suspensão dianteira)"}[d];
+    const bt = it => { const s = situacao(p, it.k), lb = it.k.replace(/^(Pneu|Rolamento de roda|Pivô) /, "");
+      return `<button type="button" class="mn-w ${s.cls}" data-item="${e(it.k)}"><b>${e(lb[0].toUpperCase() + lb.slice(1))}</b><small>${s.cls === "sem" ? "sem registro" : `${dataBR(s.ult.data)} · ${kmF(s.ult.km)} km`}</small><span class="st">${s.txt}</span></button>`; };
+    const cor = it => ({ok: "#1f9a55", breve: "#e0a000", venc: "#d93a2f", sem: "#9aa1ab"})[situacao(p, it.k).cls];
+    const svg = d === "pivo"
+      ? `<svg viewBox="0 0 120 150" aria-hidden="true"><text x="60" y="12" text-anchor="middle" font-size="10" font-weight="800" fill="#7a6a85">FRENTE ▲</text>
+          <rect x="8" y="40" width="22" height="70" rx="7" fill="#2a2e35"/><rect x="90" y="40" width="22" height="70" rx="7" fill="#2a2e35"/>
+          <rect x="30" y="71" width="60" height="8" rx="4" fill="#8a8f98"/>
+          <path d="M30 52 L58 60 M30 98 L58 90 M90 52 L62 60 M90 98 L62 90" stroke="#b9bec6" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="34" cy="53" r="6" fill="${cor(its[0])}"/><circle cx="86" cy="53" r="6" fill="${cor(its[1])}"/><circle cx="34" cy="97" r="6" fill="${cor(its[2])}"/><circle cx="86" cy="97" r="6" fill="${cor(its[3])}"/></svg>`
+      : `<svg viewBox="0 0 120 190" aria-hidden="true"><text x="60" y="11" text-anchor="middle" font-size="10" font-weight="800" fill="#7a6a85">FRENTE ▲</text>
+          <rect x="22" y="18" width="76" height="166" rx="20" fill="#f4f1f6" stroke="#b9aec2" stroke-width="2.5"/><path d="M30 44 Q60 32 90 44 L86 62 Q60 54 34 62 Z" fill="#5d7690"/>
+          <rect x="10" y="38" width="16" height="34" rx="5" fill="${cor(its[0])}"/><rect x="94" y="38" width="16" height="34" rx="5" fill="${cor(its[1])}"/>
+          <rect x="10" y="130" width="16" height="34" rx="5" fill="${cor(its[2])}"/><rect x="94" y="130" width="16" height="34" rx="5" fill="${cor(its[3])}"/></svg>`;
+    return `<div class="mn-diag"><h4>${tit}</h4><div class="mn-dg">${bt(its[0])}<div class="mn-dsvg">${svg}</div>${bt(its[1])}${bt(its[2])}${bt(its[3])}</div></div>`;
   }
   function linhaItem(p, n){
     const r = ref(n), s = situacao(p, n);

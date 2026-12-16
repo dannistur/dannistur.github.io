@@ -115,6 +115,18 @@ body{margin:0}
   .mn-it.ok{border-left-color:#1f9a55}.mn-it.ok .st{background:#e3f6ea;color:#16703f}
   .mn-it.breve{border-left-color:#e0a000}.mn-it.breve .st{background:#fff1d6;color:#8a5a00}.mn-it.breve .bar i{background:#e0a000}
   .mn-it.venc{border-left-color:#d93a2f;background:#fff6f5}.mn-it.venc .st{background:#fde3e1;color:#b3261e}.mn-it.venc .bar i{background:#d93a2f}
+  .mn-diag{border:2px solid #ece4f0;border-radius:16px;padding:10px;background:#fcfbfd}
+  .mn-diag h4{margin:0 0 8px;font:800 16px var(--f-corpo)}
+  .mn-dg{display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);grid-template-rows:auto auto;gap:8px;align-items:stretch}
+  .mn-dsvg{grid-column:2;grid-row:1/3;align-self:center}.mn-dsvg svg{width:100%;height:auto;display:block}
+  .mn-dg > .mn-w:nth-of-type(1){grid-column:1;grid-row:1}.mn-dg > .mn-w:nth-of-type(2){grid-column:3;grid-row:1}
+  .mn-dg > .mn-w:nth-of-type(3){grid-column:1;grid-row:2}.mn-dg > .mn-w:nth-of-type(4){grid-column:3;grid-row:2}
+  .mn-w{display:grid;gap:2px;text-align:left;border:0;border-left:5px solid #b8bec8;background:#fff;border-radius:12px;padding:9px 10px;cursor:pointer;font:inherit;color:inherit;box-shadow:0 1px 4px rgba(0,0,0,.07);min-width:0}
+  .mn-w b{font-size:14.5px;line-height:1.15}.mn-w small{font-size:12px;color:var(--tinta-2)}
+  .mn-w .st{justify-self:start;font:800 11.5px var(--f-corpo);border-radius:999px;padding:2px 8px;background:#eef0f3;color:#5c6470;margin-top:2px}
+  .mn-w.ok{border-left-color:#1f9a55}.mn-w.ok .st{background:#e3f6ea;color:#16703f}
+  .mn-w.breve{border-left-color:#e0a000}.mn-w.breve .st{background:#fff1d6;color:#8a5a00}
+  .mn-w.venc{border-left-color:#d93a2f;background:#fff6f5}.mn-w.venc .st{background:#fde3e1;color:#b3261e}
   .mn-hist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
   .mn-hist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:10px 12px;border-radius:12px;background:#faf8fb}
   .mn-hist li>span,.mn-hist li>small,.mn-hist li>em{grid-column:1/-1;font-size:13px;color:var(--tinta-2)}.mn-hist li>em{font-style:normal;color:#2f6fd6;font-weight:700}
@@ -208,7 +220,7 @@ body{margin:0}
   })();
 </script>
 <script src="embarque-adm.js?v=21"></script>
-<script src="manut.js?v=4"></script>
+<script src="manut.js?v=5"></script>
 <script>
 (function(){
   "use strict";
