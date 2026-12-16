@@ -25,6 +25,9 @@ function doGet(){ return json_({ok:true, servico:"Danni's Tur 2027"}); }
 function doPost(e){
   let req;
   try { req = JSON.parse(e.postData.contents); } catch(err){ return json_({ok:false, erro:"Pedido inválido"}); }
+  if (e.parameter && e.parameter.zap){   // webhook do YCloud (mensagem que chegou no WhatsApp): ...exec?zap=<código>
+    try { return json_(zapIn_({k: e.parameter.zap, evento: req})); } catch(err){ return json_({ok:false, erro: String(err.message || err)}); }
+  }
   try {
     switch (req.acao){
       case "cadastrar":        return json_(cadastrar_(req.dados));
@@ -61,7 +64,11 @@ function doPost(e){
       case "emb_marcar":       return json_(embMarcar_(req));
       case "convite":          return json_(conviteVer_(req));
       case "admin_mensal":     admin_(req); return json_(mensLista_());
-      case "admin_assist":     admin_(req); return json_({ok:true, assist: assistLe_()});
+      case "admin_assist":     admin_(req); return json_({ok:true, assist: assistLe_(), cfg: assistCfgPub_()});
+      case "admin_assist_cfg": admin_(req); return json_(assistCfgSalva_(req));
+      case "admin_assist_webhook": admin_(req); return json_(assistWebhook_(req));
+      case "admin_assist_teste": admin_(req); return json_(Object.assign({ok:true}, iaResponde_(histLimpo_(req.historico), req.assist ? assistNorm_(req.assist) : null)));
+      case "zap_in":           return json_(zapIn_(req));
       case "admin_assist_salvar": admin_(req); return json_(assistSalva_(req));
       case "admin_frota":      admin_(req); return json_({ok:true, frota: frotaLe_()});
       case "admin_frota_salvar": admin_(req); return json_(frotaSalva_(req));
@@ -1209,12 +1216,129 @@ function motAlunos_(){
 /* ===================== assistente do WhatsApp: respostas escritas pela Danni's (o robô usa quando for ligado) ===================== */
 function assistLe_(){ try { const a = JSON.parse(cfg_("zap_assist") || "null"); return a && Array.isArray(a.topicos) ? a : null; } catch(e){ return null; } }
 function assistSalva_(req){
-  const a = req.assist || {}, txt = (v, m) => String(v == null ? "" : v).replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f]/g, " ").trim().slice(0, m);
-  const out = {boas: txt(a.boas, 600), nao: txt(a.nao, 400),
-    topicos: (Array.isArray(a.topicos) ? a.topicos : []).slice(0, 15).map(x => ({t: txt(x.t, 40), r: txt(x.r, 1500)})).filter(x => x.t && x.r)};
+  const out = assistNorm_(req.assist);
   if (!out.topicos.length) throw erro_("Coloque pelo menos uma resposta.");
   setCfg_("zap_assist", JSON.stringify(out));
   return {ok:true, assist: out};
+}
+function assistNorm_(a){
+  a = a || {}; const txt = (v, m) => String(v == null ? "" : v).replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f]/g, " ").trim().slice(0, m);
+  const out = {boas: txt(a.boas, 600), nao: txt(a.nao, 400),
+    topicos: (Array.isArray(a.topicos) ? a.topicos : []).slice(0, 15).map(x => ({t: txt(x.t, 40), r: txt(x.r, 1500)})).filter(x => x.t && x.r),
+    tabela: txt(a.tabela, 4000), regras: txt(a.regras, 3000)};
+  return out;
+}
+/* ---------- assistente com IA: lê a conversa, responde pelo YCloud e avisa a Danni's quando tem orçamento/pedido ---------- */
+const IA_MODELO = "claude-haiku-5-5";
+function assistCfg_(){
+  let c = {}; try { c = JSON.parse(cfg_("zap_assist_cfg") || "{}") || {}; } catch(e){}
+  const p = PropertiesService.getScriptProperties();
+  let k = p.getProperty("ZAP_WEBHOOK_K"); if (!k){ k = Utilities.getUuid().replace(/-/g, ""); p.setProperty("ZAP_WEBHOOK_K", k); }
+  return {ativo: !!c.ativo, publico: !!c.publico, teste: String(c.teste || ""), chaveIA: p.getProperty("ANTHROPIC_CHAVE") || "", k: k};
+}
+function assistCfgPub_(){ const c = assistCfg_(); return {ativo: c.ativo, publico: c.publico, teste: c.teste, temChaveIA: !!c.chaveIA, temYcloud: !!lembCfg_().chave, k: c.k}; }
+function assistCfgSalva_(req){
+  const d = req.dados || {}, c = assistCfg_(), p = PropertiesService.getScriptProperties();
+  if (d.chaveIA != null && String(d.chaveIA).trim()) p.setProperty("ANTHROPIC_CHAVE", String(d.chaveIA).trim().slice(0, 300));
+  const teste = d.teste != null ? (foneE164_(d.teste) || "") : c.teste;
+  const novo = {ativo: d.ativo != null ? !!d.ativo : c.ativo, publico: d.publico != null ? !!d.publico : c.publico, teste: teste};
+  if (novo.ativo && !p.getProperty("ANTHROPIC_CHAVE")) throw erro_("Salve a chave da IA antes de ligar.");
+  if (novo.ativo && !novo.publico && !novo.teste) throw erro_("Coloque o número de teste (ou libere pra todos).");
+  setCfg_("zap_assist_cfg", JSON.stringify(novo));
+  return {ok:true, cfg: assistCfgPub_()};
+}
+const histLimpo_ = h => {
+  const out = [];
+  (Array.isArray(h) ? h : []).slice(-16).forEach(m => {
+    const role = m && m.role === "assistant" ? "assistant" : "user", content = String((m && m.content) || "").slice(0, 1500).trim(); if (!content) return;
+    if (out.length && out[out.length - 1].role === role) out[out.length - 1].content += "\n" + content; else out.push({role, content});
+  });
+  while (out.length && out[0].role !== "user") out.shift();
+  return out;
+};
+function iaSistema_(a){
+  const troca = s => String(s || "").replace(/\{tabela\}/g, a.tabela || "").replace(/\{pix\}/g, "Pix (CNPJ): *18.366.932/0001-18* – Daniel Alves Gesualdo ME")
+    .replace(/\{link\}/g, "https://dannistur.github.io/renovacao.html");
+  return [
+    "Você é o assistente virtual da Danni's Tur, empresa de vans de Sumaré/SP: transporte escolar há 25 anos e fretamento (viagens, excursões, eventos).",
+    "Você conversa pelo WhatsApp da empresa. Escreva em português do Brasil, curto (até 5 linhas), simpático, no máximo 1 emoji por mensagem. Use *negrito* do WhatsApp só quando ajudar. Faça no máximo 2 perguntas por mensagem.",
+    "Hoje é " + Utilities.formatDate(new Date(), FUSO, "dd/MM/yyyy") + ".",
+    "",
+    "INFORMAÇÕES QUE A DANNI'S ESCREVEU (use só isto; nunca invente preço, horário, regra, desconto ou promessa):",
+    "Boas-vindas: " + troca(a.boas),
+    (a.topicos || []).map(x => "### " + x.t + "\n" + troca(x.r)).join("\n\n"),
+    a.tabela ? "### Tabela de preços 2027 (mensalidade do transporte escolar)\n" + a.tabela : "",
+    a.regras ? "### Recados da Danni's pro assistente\n" + a.regras : "",
+    "",
+    "COMO ATENDER:",
+    "1) VIAGEM / FRETAMENTO / EXCURSÃO / EVENTO: não dê preço. Vá perguntando até saber: local de saída, destino, data, horário de ida, horário de volta (ou se é só ida), quantas pessoas e o nome de quem está pedindo. Quando tiver tudo, diga que a equipe vai montar o orçamento e responder aqui mesmo, e termine com a linha [[ORCAMENTO: resumo numa linha com todos os dados]].",
+    "2) TRANSPORTE ESCOLAR: pergunte a escola, o bairro onde mora, o período (manhã, tarde ou integral) e se é ida e volta. Se a escola estiver na tabela, diga o valor da tabela. O contrato é feito pelo link https://dannistur.github.io/renovacao.html. Quando souber escola, bairro e período, termine com a linha [[ESCOLAR: resumo numa linha]]. Vaga e horário quem confirma é a equipe.",
+    "3) Se pedirem pra falar com alguém, reclamarem, falarem de atraso, cancelamento, acidente, criança esquecida ou algo que você não sabe, diga que vai chamar a equipe e termine com a linha [[ATENDENTE: motivo em poucas palavras]].",
+    "4) Nunca peça CPF, documentos ou dados de cartão. Nunca confirme reserva, vaga ou desconto. Não fale de assuntos fora da Danni's.",
+    "5) Se a pessoa só cumprimentou, mande as boas-vindas e pergunte se é transporte escolar ou viagem/fretamento.",
+    "As linhas [[...]] são só para o sistema: a pessoa não vê."
+  ].filter(x => x !== "").join("\n");
+}
+function iaResponde_(hist, a){
+  if (!hist.length) throw erro_("Conversa vazia.");
+  const c = assistCfg_(); if (!c.chaveIA) throw erro_("Falta a chave da IA (Anthropic).");
+  a = a || assistLe_() || {topicos: []};
+  const r = UrlFetchApp.fetch("https://api.anthropic.com/v1/messages", {method: "post", contentType: "application/json", muteHttpExceptions: true,
+    headers: {"x-api-key": c.chaveIA, "anthropic-version": "2023-06-01"},
+    payload: JSON.stringify({model: IA_MODELO, max_tokens: 600, system: iaSistema_(a), messages: hist})});
+  let j = {}; try { j = JSON.parse(r.getContentText() || "{}"); } catch(e){}
+  if (r.getResponseCode() !== 200) throw erro_("A IA não respondeu: " + ((j.error && j.error.message) || r.getResponseCode()));
+  let txt = (j.content || []).filter(b => b.type === "text").map(b => b.text).join("").trim();
+  const m = txt.match(/\[\[(ORCAMENTO|ESCOLAR|ATENDENTE):\s*([\s\S]*?)\]\]/);
+  txt = txt.replace(/\[\[[\s\S]*?\]\]/g, "").trim();
+  return {texto: txt, tag: m ? m[1] : "", resumo: m ? m[2].trim() : ""};
+}
+/* liga o YCloud neste servidor: cria (ou mostra) o webhook que manda as mensagens que chegam */
+function assistWebhook_(req){
+  const yc = lembCfg_(); if (!yc.chave) throw erro_("Salve a chave do YCloud primeiro (card do lembrete).");
+  const url = "https://script.google.com/macros/s/AKfycbyHx9esXdbXC2xlKoavjhv3neJMw7M59cO9pm-rglWzvLLa5tPJrIEy3n4SOAsYFNuvIw/exec?zap=" + assistCfg_().k, H = {"X-API-Key": yc.chave};
+  const lista = JSON.parse(UrlFetchApp.fetch("https://api.ycloud.com/v2/webhookEndpoints?limit=100", {headers: H, muteHttpExceptions: true}).getContentText() || "{}");
+  const ja = (lista.items || []).filter(w => String(w.url || "").indexOf("?zap=") > 0);
+  if (!req.criar) return {ok:true, webhooks: ja.map(w => ({status: w.status, eventos: w.enabledEvents, certo: w.url === url}))};
+  if (ja.some(w => w.url === url)) return {ok:true, msg: "Já estava ligado."};
+  const r = UrlFetchApp.fetch("https://api.ycloud.com/v2/webhookEndpoints", {method: "post", contentType: "application/json", headers: H, muteHttpExceptions: true,
+    payload: JSON.stringify({url: url, enabledEvents: ["whatsapp.inbound_message.received"], description: "Assistente Danni's (Apps Script)"})});
+  if (r.getResponseCode() >= 300) throw erro_("O YCloud não aceitou: " + r.getContentText().slice(0, 200));
+  return {ok:true, msg: "Webhook criado ✅"};
+}
+function ycloudTexto_(c, para, texto){
+  try {
+    const r = UrlFetchApp.fetch("https://api.ycloud.com/v2/whatsapp/messages", {method: "post", contentType: "application/json",
+      headers: {"X-API-Key": c.chave}, payload: JSON.stringify({from: c.de, to: para, type: "text", text: {body: texto}}), muteHttpExceptions: true});
+    return r.getResponseCode() < 300;
+  } catch(e){ return false; }
+}
+/* mensagem que chegou no WhatsApp da Danni's (o YCloud manda pro "porteiro" e ele repassa aqui) */
+function zapIn_(req){
+  const c = assistCfg_();
+  if (!req.k || req.k !== c.k) return {ok:false};
+  const ev = req.evento || {}; if (ev.type !== "whatsapp.inbound_message.received") return {ok:true, ignorado: "tipo"};
+  const m = ev.whatsappInboundMessage || {}, id = String(m.id || m.wamid || ""), cache = CacheService.getScriptCache();
+  if (!id || cache.get("zi_" + id)) return {ok:true, ignorado: "repetida"};
+  cache.put("zi_" + id, "1", 21600);
+  if (!c.ativo) return {ok:true, ignorado: "desligado"};
+  const fone = foneE164_(m.from); if (!fone) return {ok:true, ignorado: "fone"};
+  if (!c.publico && fone !== c.teste) return {ok:true, ignorado: "fora do teste"};
+  if (cache.get("zp_" + fone)) return {ok:true, ignorado: "com a equipe"};
+  const yc = lembCfg_(); if (!yc.chave) return {ok:false, erro: "sem YCloud"};
+  const texto = m.type === "text" ? String((m.text || {}).body || "").slice(0, 1500) : "";
+  if (!texto){ ycloudTexto_(yc, fone, "Por enquanto eu só consigo ler mensagens escritas 🙏 Pode me mandar por texto?"); return {ok:true}; }
+  let hist = []; try { hist = JSON.parse(cache.get("zh_" + fone) || "[]"); } catch(e){}
+  hist = histLimpo_(hist.concat([{role: "user", content: texto}]));
+  const r = iaResponde_(hist);
+  if (r.texto){ ycloudTexto_(yc, fone, r.texto); hist.push({role: "assistant", content: r.texto}); }
+  cache.put("zh_" + fone, JSON.stringify(hist).slice(0, 90000), 21600);
+  if (r.tag){
+    const nome = (m.customerProfile && m.customerProfile.name) || "", tit = {ORCAMENTO: "🚌 *Pedido de orçamento de viagem*", ESCOLAR: "🏫 *Interessado no transporte escolar*", ATENDENTE: "🙋 *Pediu pra falar com a equipe*"}[r.tag];
+    avisaDono_(`${tit} (assistente do WhatsApp)\n${nome ? nome + " – " : ""}${fone}\n${r.resumo}\n👉 Responder: https://wa.me/${fone.replace("+", "")}`);
+    if (r.tag !== "ESCOLAR") cache.put("zp_" + fone, "1", 43200);   // a equipe assume: o robô fica quieto 12h com essa pessoa
+  }
+  return {ok:true};
 }
 /* ===================== manutenção das vans (área dos motoristas) =====================
    Cada troca/serviço é uma linha na aba "Manutencao" (placa, serviço, km, data). O KM do painel entra como serviço "KM do painel".
