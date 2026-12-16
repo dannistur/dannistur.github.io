@@ -51,6 +51,8 @@ function doPost(e){
       case "mot_manut":        motConfere_(req); return json_(manutTudo_());
       case "mot_manut_add":    motConfere_(req); return json_(manutAdd_(req));
       case "mot_manut_del":    motConfere_(req); return json_(manutDel_(req));
+      case "mot_van_add":      motConfere_(req); return json_(manutVanAdd_(req));
+      case "mot_van_del":      motConfere_(req); return json_(manutVanDel_(req));
       case "mot_frota_doc":    motConfere_(req); return json_(frotaDocMot_(req));
       case "mot_frota_foto":   motConfere_(req); return json_(frotaFoto_(req));
       case "admin_embarque_salvar": admin_(req); return json_(embSalvar_(req));
@@ -1213,14 +1215,39 @@ function manutAba_(){
   if (!sh){ sh = ss.insertSheet("Manutencao"); sh.appendRow(MANUT_COLS); sh.setFrozenRows(1); }
   return sh;
 }
-function manutVans_(){
-  const fr = frotaLe_(), out = [], visto = {};
-  MANUT_PLACAS.concat(fr.map(v => v.placa)).forEach(p0 => {
-    const p = placaLimpa_(p0); if (!p || visto[p]) return; visto[p] = 1;
-    const f = fr.filter(v => placaLimpa_(v.placa) === p)[0] || {};
-    out.push({placa: p, modelo: f.modelo || "", ano: f.ano || "", tio: f.tio || "", docs: (f.docs || []).map(d => ({nome: d.nome, venc: d.venc, obs: d.obs || "", foto: d.foto || ""}))});
-  });
+const MANUT_FRET = ["URE8I79","TKO6A11"];
+/* lista das vans da manutenção (placa + escolar/fretamento). Tirar uma van só a tira da lista: o histórico fica guardado */
+function manutLista_(){
+  try { const l = JSON.parse(cfg_("manut_vans") || "null"); if (Array.isArray(l)) return l; } catch(e){}
+  const visto = {}, out = [];
+  MANUT_PLACAS.concat(frotaLe_().map(v => v.placa)).forEach(p0 => { const p = placaLimpa_(p0); if (!p || visto[p]) return; visto[p] = 1;
+    out.push({placa: p, tipo: MANUT_FRET.indexOf(p) >= 0 ? "fretamento" : "escolar"}); });
   return out;
+}
+function manutVans_(){
+  const fr = frotaLe_();
+  return manutLista_().map(x => {
+    const f = fr.filter(v => placaLimpa_(v.placa) === x.placa)[0] || {};
+    return {placa: x.placa, tipo: x.tipo, modelo: f.modelo || "", ano: f.ano || "", tio: f.tio || "", docs: (f.docs || []).map(d => ({nome: d.nome, venc: d.venc, obs: d.obs || "", foto: d.foto || ""}))};
+  });
+}
+function manutVanAdd_(req){
+  const p = placaLimpa_(req.placa);
+  if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(p)) throw erro_("Placa inválida. Ex.: ABC1D23 ou ABC1234.");
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const l = manutLista_();
+    if (l.some(x => x.placa === p)) throw erro_("Essa van já está na lista.");
+    if (l.length >= 30) throw erro_("Lista de vans cheia.");
+    l.push({placa: p, tipo: req.tipo === "fretamento" ? "fretamento" : "escolar"});
+    setCfg_("manut_vans", JSON.stringify(l));
+  } finally { lock.releaseLock(); }
+  return manutTudo_();
+}
+function manutVanDel_(req){
+  const p = placaLimpa_(req.placa), lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { setCfg_("manut_vans", JSON.stringify(manutLista_().filter(x => x.placa !== p))); } finally { lock.releaseLock(); }
+  return manutTudo_();
 }
 function manutTudo_(){
   const sh = manutAba_(), n = sh.getLastRow(), log = [];

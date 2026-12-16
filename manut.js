@@ -80,22 +80,22 @@
   }
 
   /* ---------- desenho da van de frente, com a placa ---------- */
-  function vanSVG(placa, cor){
-    const id = "v" + placa;
+  function vanSVG(placa, cor, tipo){
+    const id = "v" + placa, fret = tipo === "fretamento";
     return `<svg class="mn-van" viewBox="0 0 200 172" role="img" aria-label="Van placa ${e(placaFmt(placa))}">
       <defs>
-        <linearGradient id="${id}c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9ebf0"/></linearGradient>
+        <linearGradient id="${id}c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${fret ? "#e4e7ec" : "#ffffff"}"/><stop offset="1" stop-color="${fret ? "#a9b0ba" : "#e9ebf0"}"/></linearGradient>
         <linearGradient id="${id}p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d7690"/><stop offset=".55" stop-color="#26384b"/><stop offset="1" stop-color="#1b2836"/></linearGradient>
       </defs>
       <ellipse cx="100" cy="163" rx="78" ry="6" fill="rgba(0,0,0,.18)"/>
       <rect x="34" y="146" width="24" height="16" rx="4" fill="#1d1f24"/><rect x="142" y="146" width="24" height="16" rx="4" fill="#1d1f24"/>
-      <path d="M28 150 L28 66 Q30 22 62 17 L138 17 Q170 22 172 66 L172 150 Q172 154 168 154 L32 154 Q28 154 28 150 Z" fill="url(#${id}c)" stroke="#c9cdd6" stroke-width="1.5"/>
-      <rect x="44" y="19" width="112" height="9" rx="3" fill="#ffd21e"/>
-      <text x="100" y="26.6" text-anchor="middle" font-family="Kanit,Arial,sans-serif" font-weight="800" font-size="7.6" fill="#1d1f24" letter-spacing="1.4">ESCOLAR</text>
+      <path d="M28 150 L28 66 Q30 22 62 17 L138 17 Q170 22 172 66 L172 150 Q172 154 168 154 L32 154 Q28 154 28 150 Z" fill="url(#${id}c)" stroke="${fret ? "#8d949e" : "#c9cdd6"}" stroke-width="1.5"/>
+      <rect x="44" y="19" width="112" height="9" rx="3" fill="${fret ? "#2a3550" : "#ffd21e"}"/>
+      <text x="100" y="26.6" text-anchor="middle" font-family="Kanit,Arial,sans-serif" font-weight="800" font-size="7.6" fill="${fret ? "#fff" : "#1d1f24"}" letter-spacing="${fret ? "1" : "1.4"}">${fret ? "FRETAMENTO" : "ESCOLAR"}</text>
       <path d="M40 66 Q42 36 64 31 L136 31 Q158 36 160 66 Z" fill="url(#${id}p)"/>
       <path d="M62 34 L78 34 L58 64 L45 64 Q46 44 62 34 Z" fill="rgba(255,255,255,.16)"/>
       <rect x="15" y="58" width="14" height="24" rx="5" fill="#2a2e35"/><rect x="171" y="58" width="14" height="24" rx="5" fill="#2a2e35"/>
-      <rect x="28" y="70" width="144" height="5" fill="${cor || "#712473"}"/>
+      <rect x="28" y="70" width="144" height="5" fill="${cor || (fret ? "#4b5563" : "#712473")}"/>
       <path d="M36 92 Q36 86 44 86 L68 88 Q72 89 72 94 L72 104 Q72 108 67 108 L42 108 Q36 108 36 102 Z" fill="#eaf2ff" stroke="#9aa3b0" stroke-width="1.2"/>
       <path d="M164 92 Q164 86 156 86 L132 88 Q128 89 128 94 L128 104 Q128 108 133 108 L158 108 Q164 108 164 102 Z" fill="#eaf2ff" stroke="#9aa3b0" stroke-width="1.2"/>
       <circle cx="49" cy="97" r="6" fill="#fff" stroke="#c8d3e3"/><circle cx="151" cy="97" r="6" fill="#fff" stroke="#c8d3e3"/>
@@ -134,17 +134,21 @@
     alertas();
     const box = $("#mnVans"); if (!box) return;
     if (!D){ box.innerHTML = `<p class="dica" style="margin:0">Carregando as vans…</p>`; return; }
-    box.innerHTML = D.vans.map(v => {
+    const tile = v => {
       const r = resumoVan(v.placa), k = kmAtual(v.placa);
       const pill = r.venc ? `<span class="mn-pill venc">🔴 ${r.venc} vencido${r.venc > 1 ? "s" : ""}</span>` : r.breve ? `<span class="mn-pill breve">⚠️ ${r.breve} pra trocar</span>`
         : r.sem === ITENS.length ? `<span class="mn-pill sem">Sem registros ainda</span>` : `<span class="mn-pill ok">✅ Em dia</span>`;
-      return `<button type="button" class="mn-tile" data-p="${e(v.placa)}" style="--c:${COR[v.tio] || "#712473"}">
-        ${vanSVG(v.placa, COR[v.tio])}
+      return `<div class="mn-tw"><button type="button" class="mn-tile" data-p="${e(v.placa)}" style="--c:${v.tipo === "fretamento" ? "#8d949e" : COR[v.tio] || "#712473"}">
+        ${vanSVG(v.placa, COR[v.tio], v.tipo)}
         <b class="mn-pl">${e(placaFmt(v.placa))}</b>
         <small>${[v.modelo, v.tio].filter(Boolean).map(e).join(" · ") || "&nbsp;"}</small>
         <small class="mn-km">${k.km ? `${kmF(k.km)} km` : "KM não informado"}</small>
-        ${pill}</button>`;
-    }).join("");
+        ${pill}</button><button type="button" class="mn-tx" data-tira="${e(v.placa)}" aria-label="Tirar a van ${e(placaFmt(v.placa))}">✕</button></div>`;
+    };
+    const esc = D.vans.filter(v => v.tipo !== "fretamento"), fr = D.vans.filter(v => v.tipo === "fretamento");
+    box.innerHTML = (esc.length ? `<h4 class="mn-sec">🏫 Escolar</h4><div class="mn-grade">${esc.map(tile).join("")}</div>` : "")
+      + (fr.length ? `<h4 class="mn-sec">🏢 Fretamento</h4><div class="mn-grade">${fr.map(tile).join("")}</div>` : "")
+      + `<button type="button" class="mn-bt sec" data-addvan>+ Adicionar van</button>`;
   }
 
   /* ---------- tela: checklist de uma van ---------- */
@@ -159,7 +163,7 @@
         <span class="tx"><b>${e(d.nome)}</b><small>${d.venc ? `vence ${dataBR(d.venc)}` : "sem data de vencimento"}${d.foto ? " · 📎 com foto" : ""}</small></span><span class="st">${s.txt}</span></button>`; }).join("");
     tela(`<div class="mn-cab" style="--c:${COR[v.tio] || "#712473"}">
         <button type="button" class="mn-x" data-fecha aria-label="Fechar">✕</button>
-        <div class="mn-cab-van">${vanSVG(p, COR[v.tio])}</div>
+        <div class="mn-cab-van">${vanSVG(p, COR[v.tio], v.tipo)}</div>
         <div class="mn-cab-t"><h2>${e(placaFmt(p))}</h2><small>${[v.modelo, v.ano, v.tio].filter(Boolean).map(e).join(" · ") || "Van Danni's Tur"}</small>
           <div class="mn-kmbox"><span>KM atual</span><b>${k.km ? kmF(k.km) : "—"}</b>${k.data ? `<small>informado em ${dataBR(k.data)}</small>` : ""}</div>
           <button type="button" class="mn-bt" data-item="${KM_PAINEL}">📟 Atualizar o KM do painel</button></div>
@@ -278,6 +282,31 @@
     if ($("#mdApaga")) $("#mdApaga").onclick = ev => { if (confirm(`Tirar "${antigo}" desta van?`)) manda({apagar: true}, ev.currentTarget); };
   }
 
+  /* ---------- tela: adicionar van (comprou outra) ---------- */
+  function abreNovaVan(){
+    vanAberta = "";
+    tela(`<div class="mn-topo"><span></span><button type="button" class="mn-x" data-fecha aria-label="Fechar">✕</button></div>
+      <div class="mn-ithead"><span class="ic">🚐</span><div><h2>Adicionar van</h2><small>Coloque a placa da van nova. Ela entra na lista com o checklist de manutenção e os documentos.</small></div></div>
+      <form class="mn-form" id="mnNova">
+        <div class="campo"><label for="nvPlaca">Placa</label><input id="nvPlaca" maxlength="8" autocapitalize="characters" autocomplete="off" placeholder="ABC1D23" required style="text-transform:uppercase;font-weight:800;letter-spacing:1px"></div>
+        <div class="campo"><span style="font-weight:600;font-size:14px">Tipo</span>
+          <div class="mn-tipo"><label><input type="radio" name="nvTipo" value="escolar" checked><span>🏫 Escolar</span></label><label><input type="radio" name="nvTipo" value="fretamento"><span>🏢 Fretamento</span></label></div></div>
+        <div class="mn-prev" id="nvPrev">${vanSVG("ABC1D23", "", "escolar")}</div>
+        <p class="msg-err" id="nvErr" role="alert"></p>
+        <button class="btn" type="submit">✔ Adicionar</button>
+      </form>`);
+    const prev = () => { const p = $("#nvPlaca").value.toUpperCase().replace(/[^A-Z0-9]/g, "") || "ABC1D23", tp = (document.querySelector('input[name="nvTipo"]:checked') || {}).value; $("#nvPrev").innerHTML = vanSVG(p, "", tp); };
+    $("#mnNova").addEventListener("input", prev); $("#mnNova").addEventListener("change", prev);
+    $("#mnNova").addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const p = $("#nvPlaca").value.toUpperCase().replace(/[^A-Z0-9]/g, ""), err = $("#nvErr");
+      if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(p)){ err.textContent = "Placa inválida. Ex.: ABC1D23 ou ABC1234."; return; }
+      const b = ev.target.querySelector("button[type=submit]"); b.disabled = true; b.textContent = "Salvando…"; err.textContent = "";
+      try { D = await DT.api("mot_van_add", {senha: senha(), placa: p, tipo: document.querySelector('input[name="nvTipo"]:checked').value}); guarda(); grade(); history.back(); }
+      catch(x){ err.textContent = x.message || "Não salvou. Confira a internet."; b.disabled = false; b.textContent = "✔ Adicionar"; }
+    });
+  }
+
   /* ---------- janela (tela cheia) com o botão voltar do celular ---------- */
   let pilha = 0;
   function tela(html, empilha){
@@ -294,6 +323,15 @@
   document.addEventListener("click", async ev => {
     const t = ev.target;
     const tile = t.closest(".mn-tile[data-p]"); if (tile && D){ abreVan(tile.dataset.p); return; }
+    const tira = t.closest("[data-tira]");
+    if (tira && D){
+      const p = tira.dataset.tira;
+      if (!confirm(`Tem certeza que quer tirar a van ${placaFmt(p)}?\n\nO histórico de manutenção fica guardado e volta se ela for adicionada de novo.`)) return;
+      tira.disabled = true;
+      try { D = await DT.api("mot_van_del", {senha: senha(), placa: p}); guarda(); grade(); } catch(x){ alert(x.message || "Não consegui tirar. Confira a internet."); tira.disabled = false; }
+      return;
+    }
+    if (t.closest("[data-addvan]") && D){ abreNovaVan(); return; }
     const al = t.closest("[data-al]"); if (al && D){ abreVan(al.dataset.al); al.dataset.ir === "doc" ? abreDoc(al.dataset.k) : abreItem(al.dataset.k); return; }
     if (!t.closest("#mnTela")) return;
     if (t.closest("[data-fecha]")){ const n = pilha; pilha = 0; if (n) history.go(-n); else fecha(); return; }
