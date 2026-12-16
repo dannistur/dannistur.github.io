@@ -48,6 +48,9 @@ function doPost(e){
       case "mot_listas":       return json_(motListas_(req));
       case "mot_alunos":       motConfere_(req); return json_(motAlunos_());
       case "mot_salvar":       motConfere_(req); return json_(embSalvar_(req));
+      case "mot_manut":        motConfere_(req); return json_(manutTudo_());
+      case "mot_manut_add":    motConfere_(req); return json_(manutAdd_(req));
+      case "mot_manut_del":    motConfere_(req); return json_(manutDel_(req));
       case "admin_embarque_salvar": admin_(req); return json_(embSalvar_(req));
       case "emb_marcas":       return json_(embMarcas_(req));
       case "log_cliente":      return json_(logCliente_(req));
@@ -1196,6 +1199,64 @@ function motAlunos_(){
   });
   out.sort((x, y) => x.n.localeCompare(y.n, "pt-BR"));
   return {ok:true, alunos: out};
+}
+/* ===================== manutenção das vans (área dos motoristas) =====================
+   Cada troca/serviço é uma linha na aba "Manutencao" (placa, serviço, km, data). O KM do painel entra como serviço "KM do painel".
+   O app calcula a partir daí: KM atual da van, quanto rodou desde a última troca e de quanto em quanto tempo troca. */
+const MANUT_PLACAS = ["DBL3219","FUM8649","DBL4769","FDF5107","FBF8649","URE8I79","TKO6A11"];
+const MANUT_COLS = ["id","placa","servico","km","data","obs","quem","criado_ms"];
+const placaLimpa_ = p => String(p || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+function manutAba_(){
+  const ss = planilha_(); let sh = ss.getSheetByName("Manutencao");
+  if (!sh){ sh = ss.insertSheet("Manutencao"); sh.appendRow(MANUT_COLS); sh.setFrozenRows(1); }
+  return sh;
+}
+function manutVans_(){
+  const fr = frotaLe_(), out = [], visto = {};
+  MANUT_PLACAS.concat(fr.map(v => v.placa)).forEach(p0 => {
+    const p = placaLimpa_(p0); if (!p || visto[p]) return; visto[p] = 1;
+    const f = fr.filter(v => placaLimpa_(v.placa) === p)[0] || {};
+    out.push({placa: p, modelo: f.modelo || "", ano: f.ano || "", tio: f.tio || "", docs: (f.docs || []).map(d => ({nome: d.nome, venc: d.venc}))});
+  });
+  return out;
+}
+function manutTudo_(){
+  const sh = manutAba_(), n = sh.getLastRow(), log = [];
+  if (n > 1) sh.getRange(2, 1, n - 1, MANUT_COLS.length).getValues().forEach(l => {
+    if (!l[0]) return;
+    log.push({id: String(l[0]), placa: String(l[1]), item: String(l[2]), km: Number(l[3]) || 0,
+      data: l[4] instanceof Date ? Utilities.formatDate(l[4], FUSO, "yyyy-MM-dd") : String(l[4]).replace(/^'/, "").slice(0, 10),
+      obs: String(l[5] || ""), quem: String(l[6] || ""), ms: Number(l[7]) || 0});
+  });
+  return {ok:true, vans: manutVans_(), log: log, hoje: Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd")};
+}
+function manutAdd_(req){
+  const d = req.dados || {}, placa = placaLimpa_(d.placa);
+  if (!manutVans_().some(v => v.placa === placa)) throw erro_("Van não encontrada.");
+  const item = limpa_(d.item, 40); if (!item) throw erro_("Escolha o serviço.");
+  const km = Math.round(Number(d.km)); if (!(km >= 0 && km <= 3000000)) throw erro_("Confira o KM.");
+  const hoje = Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd"), data = String(d.data || "");
+  if (!/^\d{4}-\d\d-\d\d$/.test(data) || data > hoje || data < "2010-01-01") throw erro_("Confira a data.");
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = manutAba_(); if (sh.getLastRow() > 20000) throw erro_("Histórico cheio. Fale com o Murilo.");
+    sh.appendRow([Utilities.getUuid().slice(0, 8), placa, item, km, "'" + data, limpa_(d.obs, 200), limpa_(d.quem, 30), Date.now()]);
+  } finally { lock.releaseLock(); }
+  return manutTudo_();
+}
+/* apagar só registro lançado nos últimos 3 dias (corrigir engano); o histórico antigo fica guardado */
+function manutDel_(req){
+  const id = String(req.id || ""); if (!id) throw erro_("Registro inválido.");
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = manutAba_(), n = sh.getLastRow(); if (n < 2) throw erro_("Registro não encontrado.");
+    const vals = sh.getRange(2, 1, n - 1, MANUT_COLS.length).getValues();
+    for (let i = 0; i < vals.length; i++) if (String(vals[i][0]) === id){
+      if (Date.now() - Number(vals[i][7] || 0) > 3 * 864e5) throw erro_("Só dá pra apagar o que foi lançado nos últimos 3 dias.");
+      sh.deleteRow(i + 2); return manutTudo_();
+    }
+  } finally { lock.releaseLock(); }
+  throw erro_("Registro não encontrado.");
 }
 function motDefineSenha_(req){
   const s = String(req.nova || "").trim();
