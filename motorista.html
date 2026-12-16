@@ -82,6 +82,18 @@ body{margin:0}
   .mn-docs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#fff;border-radius:16px;padding:10px 12px}.mn-docs b{font-size:14px;margin-right:4px}
   .mn-doc{font:700 12.5px var(--f-corpo);border-radius:999px;padding:4px 10px}
   .mn-doc.ok{background:#e3f6ea;color:#16703f}.mn-doc.breve{background:#fff1d6;color:#8a5a00}.mn-doc.venc{background:#fde3e1;color:#b3261e}
+  .mn-alerta{display:grid;gap:6px;border-radius:18px;padding:12px 14px;background:#fff6e0;border:2px solid #f0c060}
+  .mn-alerta.venc{background:#fff0ee;border-color:#eb9c94}
+  .mn-alerta[hidden]{display:none}
+  .mn-alerta>b{font-size:16px}
+  .mn-alerta button{display:flex;gap:8px;align-items:center;text-align:left;font:600 14px var(--f-corpo);border:0;border-radius:12px;padding:9px 10px;background:rgba(255,255,255,.75);cursor:pointer;color:var(--tinta)}
+  .mn-alerta button.venc{color:#9e1f17}
+  .mn-alerta .pl{flex:none;font:800 12px Kanit,sans-serif;letter-spacing:.4px;background:#1d1f24;color:#fff;border-radius:6px;padding:3px 7px}
+  .mn-alerta small{font-size:13px;color:var(--tinta-2)}
+  .mn-sug{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.mn-sug button,.mn-fst button{font:700 13px var(--f-corpo);border:1.5px solid var(--linha);background:#fff;border-radius:999px;padding:6px 11px;cursor:pointer}
+  .mn-foto{display:flex;align-items:center;justify-content:center;gap:8px;border:2px dashed #cdb6d6;border-radius:14px;padding:14px;font:800 16px var(--f-corpo);color:var(--roxo);cursor:pointer;background:#fbf8fc}
+  .mn-foto input{position:absolute;opacity:0;width:1px;height:1px}
+  .mn-fst{font-size:14px;line-height:1.5}.mn-fst.ok{color:#16703f}.mn-fst.av{color:#8a5a00}
   .mn-leg{display:flex;flex-wrap:wrap;gap:12px;font:700 12.5px var(--f-corpo);color:var(--tinta-2)}
   .mn-leg span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
   .mn-leg .ok::before{background:#1f9a55}.mn-leg .breve::before{background:#e0a000}.mn-leg .venc::before{background:#d93a2f}.mn-leg .sem::before{background:#b8bec8}
@@ -149,6 +161,7 @@ body{margin:0}
   </form>
 
   <section id="painel" hidden style="display:grid;gap:16px">
+    <div class="mn-alerta" id="mnAlerta" hidden></div>
     <div id="listas"></div>
     <div class="card mot-alu" id="motAlu">
       <h3>🪪 Alunos <small>telefone dos pais</small></h3>
@@ -187,7 +200,7 @@ body{margin:0}
   })();
 </script>
 <script src="embarque-adm.js?v=21"></script>
-<script src="manut.js?v=1"></script>
+<script src="manut.js?v=3"></script>
 <script>
 (function(){
   "use strict";

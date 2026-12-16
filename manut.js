@@ -29,6 +29,7 @@
     {g:"Geral", k:"Revisão geral", i:"🧰", km:20000, m:12},
     {g:"Geral", k:"Tacógrafo (aferição)", i:"⏱️", m:24},
   ];
+  const DOCS_PADRAO = ["Licenciamento (CRLV)", "Vistoria escolar", "Licença da Prefeitura (escolar)", "Seguro (APP)", "Aferição do tacógrafo", "CNH do motorista", "Curso de condutor escolar"];
   const TIOS = ["Tio Daniel","Tia Joyce","Tio Luiz","Tia Cintia","Tio Thiago"];
   const COR = {"Tio Daniel":"#2f6fd6","Tia Joyce":"#d6457a","Tio Luiz":"#1f9a6a","Tia Cintia":"#c77a12","Tio Thiago":"#6a4bc4"};
   const ls = {get: k => { try { return localStorage.getItem(k); } catch(x){ return null; } },
@@ -65,10 +66,16 @@
       txt: !temRef ? "Registrado" : fr >= 1 ? "Passou do prazo" : fr >= .85 ? "Trocar em breve" : "Em dia",
       fr: Math.min(fr, 1), temRef, ult, rod, dd, falta: falta.join(" ou "), media, hist};
   }
+  function docSit(d){
+    if (!d.venc) return {cls: "sem", txt: "Sem data"};
+    const dd = dias(D.hoje, d.venc);
+    return dd < 0 ? {cls: "venc", txt: "Vencido"} : dd <= 30 ? {cls: "breve", txt: dd === 0 ? "Vence hoje" : `Vence em ${dd} dia${dd === 1 ? "" : "s"}`} : {cls: "ok", txt: "Em dia"};
+  }
   function resumoVan(p){
     const usados = new Set(daVan(p).map(l => l.item)), r = {venc: 0, breve: 0, sem: 0};
     ITENS.forEach(i => { const s = situacao(p, i.k); if (s.cls === "venc") r.venc++; else if (s.cls === "breve") r.breve++; else if (s.cls === "sem") r.sem++; });
     usados.forEach(n => { if (n !== KM_PAINEL && !ITENS.some(i => i.k === n)){ const s = situacao(p, n); if (s.cls === "venc") r.venc++; else if (s.cls === "breve") r.breve++; } });
+    ((D.vans.find(v => v.placa === p) || {}).docs || []).forEach(d => { const s = docSit(d); if (s.cls === "venc") r.venc++; else if (s.cls === "breve") r.breve++; });
     return r;
   }
 
@@ -104,8 +111,27 @@
     </svg>`;
   }
 
+  /* ---------- alerta no topo da tela: o que venceu ou está pra vencer em todas as vans ---------- */
+  function alertas(){
+    const box = $("#mnAlerta"); if (!box) return;
+    const L = [];
+    if (D) D.vans.forEach(v => {
+      const nomes = new Set(ITENS.map(i => i.k)); daVan(v.placa).forEach(l => { if (l.item !== KM_PAINEL) nomes.add(l.item); });
+      nomes.forEach(n => { const s = situacao(v.placa, n); if (s.cls === "venc" || s.cls === "breve") L.push({p: v.placa, ir: "item", k: n, cls: s.cls, txt: `${n}: ${s.cls === "venc" ? "passou do prazo" : "trocar em breve"} (${s.falta})`}); });
+      (v.docs || []).forEach((d, i) => { const s = docSit(d); if (s.cls === "venc" || s.cls === "breve") L.push({p: v.placa, ir: "doc", k: String(i), cls: s.cls, txt: `${d.nome}: ${s.cls === "venc" ? "vencido desde" : "vence"} ${dataBR(d.venc)}`}); });
+    });
+    L.sort((a, b) => (a.cls === "venc" ? 0 : 1) - (b.cls === "venc" ? 0 : 1));
+    box.hidden = !L.length; if (!L.length){ box.innerHTML = ""; return; }
+    const nv = L.filter(x => x.cls === "venc").length;
+    box.className = "mn-alerta" + (nv ? " venc" : "");
+    box.innerHTML = `<b>${nv ? "🔴" : "⚠️"} Atenção nas vans: ${nv ? `${nv} vencido${nv > 1 ? "s" : ""}` : ""}${nv && L.length > nv ? " e " : ""}${L.length > nv ? `${L.length - nv} vencendo` : ""}</b>
+      ${L.slice(0, 6).map(x => `<button type="button" class="${x.cls}" data-al="${e(x.p)}" data-ir="${x.ir}" data-k="${e(x.k)}"><span class="pl">${e(placaFmt(x.p))}</span>${e(x.txt)}</button>`).join("")}
+      ${L.length > 6 ? `<small>+ ${L.length - 6} item${L.length - 6 > 1 ? "s" : ""}: veja em Manutenção das vans</small>` : ""}`;
+  }
+
   /* ---------- tela: grade de vans ---------- */
   function grade(){
+    alertas();
     const box = $("#mnVans"); if (!box) return;
     if (!D){ box.innerHTML = `<p class="dica" style="margin:0">Carregando as vans…</p>`; return; }
     box.innerHTML = D.vans.map(v => {
@@ -128,8 +154,9 @@
     const k = kmAtual(p), grupos = {};
     ITENS.forEach(i => (grupos[i.g] = grupos[i.g] || []).push(i.k));
     [...new Set(daVan(p).map(l => l.item))].filter(n => n !== KM_PAINEL && !ITENS.some(i => i.k === n)).forEach(n => (grupos.Outros = grupos.Outros || []).push(n));
-    const docs = (v.docs || []).filter(d => d.venc).map(d => { const dd = dias(D.hoje, d.venc);
-      return `<span class="mn-doc ${dd < 0 ? "venc" : dd <= 30 ? "breve" : "ok"}">${e(d.nome)} · ${dd < 0 ? "vencido" : "vence"} ${dataBR(d.venc)}</span>`; }).join("");
+    const docs = (v.docs || []).map((d, i) => { const s = docSit(d);
+      return `<button type="button" class="mn-it ${s.cls}" data-doc="${i}"><span class="ic">📄</span>
+        <span class="tx"><b>${e(d.nome)}</b><small>${d.venc ? `vence ${dataBR(d.venc)}` : "sem data de vencimento"}${d.foto ? " · 📎 com foto" : ""}</small></span><span class="st">${s.txt}</span></button>`; }).join("");
     tela(`<div class="mn-cab" style="--c:${COR[v.tio] || "#712473"}">
         <button type="button" class="mn-x" data-fecha aria-label="Fechar">✕</button>
         <div class="mn-cab-van">${vanSVG(p, COR[v.tio])}</div>
@@ -137,8 +164,8 @@
           <div class="mn-kmbox"><span>KM atual</span><b>${k.km ? kmF(k.km) : "—"}</b>${k.data ? `<small>informado em ${dataBR(k.data)}</small>` : ""}</div>
           <button type="button" class="mn-bt" data-item="${KM_PAINEL}">📟 Atualizar o KM do painel</button></div>
       </div>
-      ${docs ? `<div class="mn-docs"><b>Documentos</b>${docs}</div>` : ""}
       <div class="mn-leg"><span class="ok">Em dia</span><span class="breve">Trocar em breve</span><span class="venc">Passou do prazo</span><span class="sem">Sem registro</span></div>
+      <section class="mn-grupo"><h3>Documentos</h3>${docs || `<p class="dica" style="margin:0">Nenhum documento cadastrado.</p>`}<button type="button" class="mn-bt sec" data-doc="">+ Documento</button></section>
       ${Object.keys(grupos).map(g => `<section class="mn-grupo"><h3>${e(g)}</h3>${grupos[g].map(n => linhaItem(p, n)).join("")}</section>`).join("")}
       <button type="button" class="mn-bt sec" data-novo>+ Outro serviço</button>
       ${historico(p)}`, empilha);
@@ -200,6 +227,57 @@
     });
   }
 
+  /* ---------- tela: um documento (vencimento + foto que lê a data sozinha) ---------- */
+  const reduz = file => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file);
+    i.onload = () => { const k = Math.min(1, 1800 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL("image/jpeg", .85)); };
+    i.onerror = () => no(new Error("Não consegui abrir essa foto.")); i.src = u; });
+  function abreDoc(idx, empilha){
+    const p = vanAberta, v = D.vans.find(x => x.placa === p) || {}, d = idx === "" ? {nome: "", venc: "", obs: "", foto: ""} : Object.assign({}, (v.docs || [])[+idx]);
+    const antigo = idx === "" ? "" : d.nome, falta = DOCS_PADRAO.filter(n => !(v.docs || []).some(x => x.nome === n));
+    tela(`<div class="mn-topo"><button type="button" class="mn-voltar" data-volta>‹ ${e(placaFmt(p))}</button><button type="button" class="mn-x" data-fecha aria-label="Fechar">✕</button></div>
+      <div class="mn-ithead"><span class="ic">📄</span><div><h2>${antigo ? e(antigo) : "Novo documento"}</h2><small>Tire uma foto do documento: o app tenta ler a data de vencimento sozinho. Confira antes de salvar.</small></div></div>
+      <form class="mn-form" id="mnDoc">
+        <div class="campo"><label for="mdNome">Documento</label><input id="mdNome" maxlength="60" value="${e(d.nome)}" placeholder="Ex.: Licenciamento (CRLV)" required>
+          ${!antigo && falta.length ? `<div class="mn-sug">${falta.map(n => `<button type="button" data-sug="${e(n)}">${e(n)}</button>`).join("")}</div>` : ""}</div>
+        <label class="mn-foto"><input type="file" accept="image/*" id="mdFoto">📷 ${d.foto ? "Tirar outra foto" : "Tirar foto do documento"}</label>
+        <div class="mn-fst" id="mdSt">${d.foto ? `📎 <a href="${e(d.foto)}" target="_blank" rel="noopener">ver a foto guardada</a>` : ""}</div>
+        <div class="campo"><label for="mdVenc">Vence em</label><input id="mdVenc" type="date" value="${e(d.venc || "")}"></div>
+        <div class="campo"><label for="mdObs">Observação <span class="opc">(opcional)</span></label><input id="mdObs" maxlength="120" value="${e(d.obs || "")}" autocomplete="off"></div>
+        <p class="msg-err" id="mdErr" role="alert"></p>
+        <button class="btn" type="submit">✔ Salvar documento</button>
+        ${antigo ? `<button type="button" class="mn-del" id="mdApaga" style="justify-self:start;padding:8px 14px">🗑️ Tirar este documento</button>` : ""}
+      </form>`, empilha);
+    let foto = d.foto || "";
+    $("#mnDoc").addEventListener("click", ev => {
+      const s = ev.target.closest("[data-sug]"); if (s){ $("#mdNome").value = s.dataset.sug; return; }
+      const dd = ev.target.closest("[data-dd]"); if (dd){ $("#mdVenc").value = dd.dataset.dd; }
+    });
+    $("#mdFoto").addEventListener("change", async ev => {
+      const f = ev.target.files && ev.target.files[0]; if (!f) return;
+      const st = $("#mdSt"); st.className = "mn-fst"; st.textContent = "⏳ Lendo o documento… (uns 10 segundos)";
+      try {
+        const r = await DT.api("mot_frota_foto", {senha: senha(), img: await reduz(f), placa: p, doc: $("#mdNome").value.trim() || "documento"});
+        foto = r.foto || foto; if (r.sugestao) $("#mdVenc").value = r.sugestao;
+        const outras = (r.datas || []).filter(x => x !== r.sugestao);
+        const pl = r.placa && r.placa !== p ? ` ⚠️ A placa da foto é ${e(r.placa)}, diferente desta van.` : "";
+        st.className = "mn-fst " + (r.sugestao ? "ok" : "av");
+        st.innerHTML = (r.sugestao ? `✅ Li: vence <b>${dataBR(r.sugestao)}</b>. Confira!` : r.exercicio ? `📄 Li "exercício ${e(r.exercicio)}", mas não a data. Coloque à mão.` : r.leu ? "Não achei a data de vencimento. Coloque à mão." : "Não consegui ler a foto (tente com mais luz). Coloque a data à mão.")
+          + pl + (outras.length ? `<br>Outras datas na foto: ${outras.map(x => `<button type="button" data-dd="${x}">${dataBR(x)}</button>`).join("")}` : "")
+          + (foto ? `<br>📎 <a href="${e(foto)}" target="_blank" rel="noopener">ver a foto</a>` : "");
+      } catch(x){ st.className = "mn-fst av"; st.textContent = "❌ " + (x.message || "Não consegui mandar a foto. Confira a internet."); }
+    });
+    const manda = async (extra, bt) => {
+      const t = bt.textContent; bt.disabled = true; bt.textContent = "Salvando…"; $("#mdErr").textContent = "";
+      try { D = await DT.api("mot_frota_doc", Object.assign({senha: senha(), placa: p, antigo}, extra)); guarda(); grade(); history.back(); }
+      catch(x){ $("#mdErr").textContent = x.message || "Não salvou. Confira a internet."; bt.disabled = false; bt.textContent = t; }
+    };
+    $("#mnDoc").addEventListener("submit", ev => { ev.preventDefault();
+      const nome = $("#mdNome").value.trim(); if (!nome){ $("#mdErr").textContent = "Coloque o nome do documento."; return; }
+      manda({doc: {nome, venc: $("#mdVenc").value, obs: $("#mdObs").value.trim(), foto}}, ev.target.querySelector("button[type=submit]")); });
+    if ($("#mdApaga")) $("#mdApaga").onclick = ev => { if (confirm(`Tirar "${antigo}" desta van?`)) manda({apagar: true}, ev.currentTarget); };
+  }
+
   /* ---------- janela (tela cheia) com o botão voltar do celular ---------- */
   let pilha = 0;
   function tela(html, empilha){
@@ -216,10 +294,12 @@
   document.addEventListener("click", async ev => {
     const t = ev.target;
     const tile = t.closest(".mn-tile[data-p]"); if (tile && D){ abreVan(tile.dataset.p); return; }
+    const al = t.closest("[data-al]"); if (al && D){ abreVan(al.dataset.al); al.dataset.ir === "doc" ? abreDoc(al.dataset.k) : abreItem(al.dataset.k); return; }
     if (!t.closest("#mnTela")) return;
     if (t.closest("[data-fecha]")){ const n = pilha; pilha = 0; if (n) history.go(-n); else fecha(); return; }
     if (t.closest("[data-volta]")){ history.back(); return; }
     const it = t.closest("[data-item]"); if (it){ abreItem(it.dataset.item); return; }
+    const dc = t.closest("button[data-doc]"); if (dc){ abreDoc(dc.dataset.doc); return; }
     if (t.closest("[data-novo]")){ abreItem(""); return; }
     const del = t.closest("[data-del]");
     if (del){

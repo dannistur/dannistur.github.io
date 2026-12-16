@@ -51,6 +51,8 @@ function doPost(e){
       case "mot_manut":        motConfere_(req); return json_(manutTudo_());
       case "mot_manut_add":    motConfere_(req); return json_(manutAdd_(req));
       case "mot_manut_del":    motConfere_(req); return json_(manutDel_(req));
+      case "mot_frota_doc":    motConfere_(req); return json_(frotaDocMot_(req));
+      case "mot_frota_foto":   motConfere_(req); return json_(frotaFoto_(req));
       case "admin_embarque_salvar": admin_(req); return json_(embSalvar_(req));
       case "emb_marcas":       return json_(embMarcas_(req));
       case "log_cliente":      return json_(logCliente_(req));
@@ -1216,7 +1218,7 @@ function manutVans_(){
   MANUT_PLACAS.concat(fr.map(v => v.placa)).forEach(p0 => {
     const p = placaLimpa_(p0); if (!p || visto[p]) return; visto[p] = 1;
     const f = fr.filter(v => placaLimpa_(v.placa) === p)[0] || {};
-    out.push({placa: p, modelo: f.modelo || "", ano: f.ano || "", tio: f.tio || "", docs: (f.docs || []).map(d => ({nome: d.nome, venc: d.venc}))});
+    out.push({placa: p, modelo: f.modelo || "", ano: f.ano || "", tio: f.tio || "", docs: (f.docs || []).map(d => ({nome: d.nome, venc: d.venc, obs: d.obs || "", foto: d.foto || ""}))});
   });
   return out;
 }
@@ -1241,6 +1243,27 @@ function manutAdd_(req){
   try {
     const sh = manutAba_(); if (sh.getLastRow() > 20000) throw erro_("Histórico cheio. Fale com o Murilo.");
     sh.appendRow([Utilities.getUuid().slice(0, 8), placa, item, km, "'" + data, limpa_(d.obs, 200), limpa_(d.quem, 30), Date.now()]);
+  } finally { lock.releaseLock(); }
+  return manutTudo_();
+}
+/* documentos da van pela área dos motoristas: cria, corrige ou tira um documento (o resto da frota fica igual) */
+function frotaDocMot_(req){
+  const placa = placaLimpa_(req.placa), d = req.doc || {}, antigo = limpa_(req.antigo, 60);
+  if (!manutVans_().some(v => v.placa === placa)) throw erro_("Van não encontrada.");
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const fr = frotaLe_();
+    let v = fr.filter(x => placaLimpa_(x.placa) === placa)[0];
+    if (!v){ v = {id: Utilities.getUuid().slice(0, 8), placa: placa, modelo: "", ano: "", tio: "", obs: "", docs: []}; fr.push(v); }
+    v.docs = v.docs || [];
+    const i = antigo ? v.docs.findIndex(x => x.nome === antigo) : -1;
+    if (req.apagar){ if (i >= 0) v.docs.splice(i, 1); }
+    else {
+      const novo = {nome: limpa_(d.nome, 60), venc: d.venc || "", obs: limpa_(d.obs, 120), foto: d.foto || (i >= 0 ? v.docs[i].foto : "") || ""};
+      if (!novo.nome) throw erro_("Coloque o nome do documento.");
+      if (i >= 0) v.docs[i] = novo; else v.docs.push(novo);
+    }
+    frotaSalva_({frota: fr});
   } finally { lock.releaseLock(); }
   return manutTudo_();
 }
