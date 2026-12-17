@@ -31,6 +31,11 @@
     {g:"Geral", k:"Revisão geral", i:"🧰", km:20000, m:12},
     {g:"Geral", k:"Tacógrafo (aferição)", i:"⏱️", m:24},
   ];
+  /* licenciamento em SP vence pelo final da placa (calendário Detran-SP): 1-2 jul, 3-4 ago, 5-6 set, 7-8 out, 9 nov, 0 dez — até o último dia do mês */
+  const LIC_MES = {1: 7, 2: 7, 3: 8, 4: 8, 5: 9, 6: 9, 7: 10, 8: 10, 9: 11, 0: 12}, MES_NOME = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const ehCRLV = n => /crlv|licenciamento/i.test(n || "");
+  const finalPlaca = p => +((String(p).match(/(\d)\D*$/) || [])[1]);
+  const fimLic = (p, ano) => { const m = LIC_MES[finalPlaca(p)]; return m ? `${ano}-${String(m).padStart(2, "0")}-${new Date(Date.UTC(ano, m, 0)).getUTCDate()}` : ""; };
   const DOCS_PADRAO = ["Licenciamento (CRLV)", "Vistoria escolar", "Licença da Prefeitura (escolar)", "Seguro (APP)", "Aferição do tacógrafo", "CNH do motorista", "Curso de condutor escolar"];
   const TIOS = ["Tio Daniel","Tia Joyce","Tio Luiz","Tia Cintia","Tio Thiago"];
   const COR = {"Tio Daniel":"#2f6fd6","Tia Joyce":"#d6457a","Tio Luiz":"#1f9a6a","Tia Cintia":"#c77a12","Tio Thiago":"#6a4bc4"};
@@ -163,7 +168,7 @@
     [...new Set(daVan(p).map(l => l.item))].filter(n => n !== KM_PAINEL && !ITENS.some(i => i.k === n)).forEach(n => (grupos.Outros = grupos.Outros || []).push(n));
     const docs = (v.docs || []).map((d, i) => { const s = docSit(d);
       return `<button type="button" class="mn-it ${s.cls}" data-doc="${i}"><span class="ic">📄</span>
-        <span class="tx"><b>${e(d.nome)}</b><small>${d.venc ? `vence ${dataBR(d.venc)}` : "sem data de vencimento"}${d.foto ? " · 📎 com foto" : ""}</small></span><span class="st">${s.txt}</span></button>`; }).join("");
+        <span class="tx"><b>${e(d.nome)}</b><small>${d.venc ? `vence ${dataBR(d.venc)}` : "sem data de vencimento"}${d.foto ? " · 📎 com arquivo" : ""}${ehCRLV(d.nome) && d.venc && d.venc !== fimLic(p, +d.venc.slice(0, 4)) ? ` · ⚠️ placa final ${finalPlaca(p)} vence no fim de ${MES_NOME[LIC_MES[finalPlaca(p)]]}, confira` : ""}</small></span><span class="st">${s.txt}</span></button>`; }).join("");
     tela(`<div class="mn-cab" style="--c:${COR[v.tio] || "#712473"}">
         <button type="button" class="mn-x" data-fecha aria-label="Fechar">✕</button>
         <div class="mn-cab-van">${vanSVG(p, COR[v.tio], v.tipo)}</div>
@@ -301,15 +306,22 @@
         <label class="mn-foto"><input type="file" accept="image/*,application/pdf" id="mdFoto">📷 ${d.foto ? "Mandar outra foto ou PDF" : "Foto ou PDF do documento"}</label>
         <textarea class="mn-cola" id="mdCola" rows="2" placeholder="📋 Ou cole aqui: segure o dedo e toque em Colar (texto, print ou PDF copiado)"></textarea>
         <div class="mn-fst" id="mdSt">${d.foto ? `📎 <a href="${e(d.foto)}" target="_blank" rel="noopener">ver a foto guardada</a>` : ""}</div>
-        <div class="campo"><label for="mdVenc">Vence em</label><input id="mdVenc" type="date" value="${e(d.venc || "")}"></div>
+        <div class="campo"><label for="mdVenc">Vence em</label><input id="mdVenc" type="date" value="${e(d.venc || "")}"><div class="mn-fst" id="mdLic"></div></div>
         <div class="campo"><label for="mdObs">Observação <span class="opc">(opcional)</span></label><input id="mdObs" maxlength="120" value="${e(d.obs || "")}" autocomplete="off"></div>
         <p class="msg-err" id="mdErr" role="alert"></p>
         <button class="btn" type="submit">✔ Salvar documento</button>
         ${antigo ? `<button type="button" class="mn-del" id="mdApaga" style="justify-self:start;padding:8px 14px">🗑️ Tirar este documento</button>` : ""}
       </form>`, empilha);
     let foto = d.foto || "";
+    /* CRLV: a data não sai do documento, sai do final da placa; o documento só diz o exercício */
+    const lic = () => { const box = $("#mdLic"), m = LIC_MES[finalPlaca(p)];
+      if (!ehCRLV($("#mdNome").value) || !m){ box.innerHTML = ""; return; }
+      const a = new Date().getFullYear();
+      box.innerHTML = `🗓️ Placa final <b>${finalPlaca(p)}</b>: o licenciamento vence até o fim de <b>${MES_NOME[m]}</b> (calendário Detran-SP).<br>`
+        + `<button type="button" data-dd="${fimLic(p, a)}">Ainda não licenciou ${a}: ${dataBR(fimLic(p, a))}</button> <button type="button" data-dd="${fimLic(p, a + 1)}">Já licenciou ${a}: ${dataBR(fimLic(p, a + 1))}</button>`; };
+    lic(); $("#mdNome").addEventListener("input", lic);
     $("#mnDoc").addEventListener("click", ev => {
-      const s = ev.target.closest("[data-sug]"); if (s){ $("#mdNome").value = s.dataset.sug; return; }
+      const s = ev.target.closest("[data-sug]"); if (s){ $("#mdNome").value = s.dataset.sug; lic(); return; }
       const dd = ev.target.closest("[data-dd]"); if (dd){ $("#mdVenc").value = dd.dataset.dd; }
     });
     /* lê o documento: foto (reduzida), PDF (vai inteiro) ou texto colado; o servidor acha a data de vencimento */
@@ -321,7 +333,15 @@
           img = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); }
         else if (f) img = await reduz(f);
         const r = await DT.api("mot_frota_foto", {senha: senha(), img, texto: img ? "" : texto, placa: p, doc: $("#mdNome").value.trim() || "documento"});
-        foto = r.foto || foto; if (r.sugestao) $("#mdVenc").value = r.sugestao;
+        foto = r.foto || foto;
+        if (ehCRLV($("#mdNome").value) && LIC_MES[finalPlaca(p)] !== undefined){       // CRLV: vale o exercício + final da placa, não as datas do papel
+          const v = r.exercicio ? fimLic(p, +r.exercicio + 1) : ""; if (v) $("#mdVenc").value = v;
+          st.className = "mn-fst " + (v ? "ok" : "av");
+          st.innerHTML = (v ? `✅ Li exercício <b>${e(r.exercicio)}</b>: o próximo licenciamento (placa final ${finalPlaca(p)}) vence até <b>${dataBR(v)}</b>. Confira!` : "Não achei o exercício no documento. Escolha a data nos botões abaixo da data.")
+            + (r.placa && r.placa !== p ? ` ⚠️ A placa do documento é ${e(r.placa)}, diferente desta van.` : "") + (foto ? `<br>📎 <a href="${e(foto)}" target="_blank" rel="noopener">ver o arquivo</a>` : "");
+          return;
+        }
+        if (r.sugestao) $("#mdVenc").value = r.sugestao;
         const outras = (r.datas || []).filter(x => x !== r.sugestao);
         const pl = r.placa && r.placa !== p ? ` ⚠️ A placa do documento é ${e(r.placa)}, diferente desta van.` : "";
         st.className = "mn-fst " + (r.sugestao ? "ok" : "av");
