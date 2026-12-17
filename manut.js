@@ -14,11 +14,11 @@
     {g:"Freios", k:"Fluido de freio", i:"💧", m:24},
     /* por eixo: troca sempre o par (os dois da frente ou os dois de trás) */
     {g:"Pneus e suspensão", d:"F", l:"Pneus (par)", k:"Pneus dianteiros", i:"🛞", km:50000, m:60},
-    {g:"Pneus e suspensão", d:"F", l:"Pastilhas", k:"Pastilhas dianteiras", i:"🛑", km:30000},
+    {g:"Pneus e suspensão", d:"F", l:"Pastilhas dianteiras", k:"Pastilhas dianteiras", i:"🛑", km:30000},
     ...["esquerdo superior", "esquerdo inferior", "direito superior", "direito inferior"].map(l => ({g:"Pneus e suspensão", d:"F", l:"Pivô " + l.replace("esquerdo", "esq.").replace("direito", "dir."), k:"Pivô " + l, i:"🔧", km:60000})),
     ...["esquerdo", "direito"].map(l => ({g:"Pneus e suspensão", d:"F", l:"Rolamento " + l, k:"Rolamento dianteiro " + l, i:"⚙️", km:80000})),
     {g:"Pneus e suspensão", d:"T", l:"Pneus (par)", k:"Pneus traseiros", i:"🛞", km:50000, m:60},
-    {g:"Pneus e suspensão", d:"T", l:"Pastilhas / lonas", k:"Pastilhas / lonas traseiras", i:"🛑", km:40000},
+    {g:"Pneus e suspensão", d:"T", l:"Pastilhas traseiras", k:"Pastilhas traseiras", i:"🛑", km:40000},
     ...["esquerdo", "direito"].map(l => ({g:"Pneus e suspensão", d:"T", l:"Rolamento " + l, k:"Rolamento traseiro " + l, i:"⚙️", km:80000})),
     {g:"Pneus e suspensão", k:"Rodízio dos pneus", i:"🔄", km:10000},
     {g:"Pneus e suspensão", k:"Alinhamento e balanceamento", i:"📐", km:10000, m:6},
@@ -46,7 +46,7 @@
   const mesesTxt = d => d < 61 ? `${d} dia${d === 1 ? "" : "s"}` : d < 365 * 2 ? `${Math.round(d / 30.4)} meses` : `${(d / 365).toFixed(1).replace(".", ",")} anos`;
   const placaFmt = p => /^[A-Z]{3}\d{4}$/.test(p) ? p.slice(0, 3) + "-" + p.slice(3) : p;
   const ordem = (a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.km - b.km || a.ms - b.ms;
-  const NOVO = {"Óleo do motor": "Troca de óleo completa"}; /* registros com o nome antigo */
+  const NOVO = {"Óleo do motor": "Troca de óleo completa", "Pastilhas / lonas traseiras": "Pastilhas traseiras"}; /* registros com o nome antigo */
   const daVan = p => (D ? D.log : []).filter(l => l.placa === p).map(l => NOVO[l.item] ? Object.assign({}, l, {item: NOVO[l.item]}) : l).sort(ordem);
   function kmAtual(p){ let k = 0, d = ""; daVan(p).forEach(l => { if (l.km >= k){ k = l.km; d = l.data; } }); return {km: k, data: d}; }
   const ref = nome => ITENS.find(i => i.k === nome) || {k: nome, i: "🔧", g: "Outros"};
@@ -184,7 +184,7 @@
     w.querySelectorAll(".pt.on, .mn-e.sel").forEach(x => x.classList.remove("on", "sel"));
     if (!k) return;
     w.querySelectorAll(`.pt[data-item="${CSS.escape(k)}"], .mn-e[data-item="${CSS.escape(k)}"]`).forEach(x => x.classList.add(x.classList.contains("pt") ? "on" : "sel"));
-    const it = ITENS.find(i => i.k === k), cap = w.querySelector(".mn-tcap"); if (cap) cap.textContent = it ? (it.d === "T" ? "Traseiro: " : "Dianteiro: ") + it.l : "";
+    const it = ITENS.find(i => i.k === k), cap = w.querySelector(".mn-tcap"); if (cap) cap.textContent = it ? (/dianteir|traseir/.test(it.l) ? "" : it.d === "T" ? "Traseiro: " : "Dianteiro: ") + it.l : "";
   }
   let rolaPend = 0;
   function foco(){
@@ -215,7 +215,7 @@
     const roda = (x, y) => `<rect x="${x}" y="${y}" width="13" height="34" rx="4"/>`;
     const lados = [["esquerdo", 4, 19, 31], ["direito", 83, 76, 69]];           // lado, x da roda, x da pastilha, x do pivô
     const eixo = (F, y) => pt(F ? "Pneus dianteiros" : "Pneus traseiros", lados.map(([, x]) => roda(x, y)).join(""))
-      + pt(F ? "Pastilhas dianteiras" : "Pastilhas / lonas traseiras", lados.map(([, , xp]) => `<rect x="${xp}" y="${y + 8}" width="5" height="18" rx="2"/>`).join(""))
+      + pt(F ? "Pastilhas dianteiras" : "Pastilhas traseiras", lados.map(([, , xp]) => `<rect x="${xp}" y="${y + 8}" width="5" height="18" rx="2"/>`).join(""))
       + lados.map(([l, x]) => pt(`Rolamento ${F ? "dianteiro" : "traseiro"} ${l}`, `<circle cx="${x + 6.5}" cy="${y + 17}" r="4"/>`)).join("")
       + (F ? lados.map(([l, , , xv]) => pt(`Pivô ${l} superior`, `<circle cx="${xv}" cy="${y + 9}" r="5"/><text x="${xv}" y="${y + 11.4}">S</text>`)
           + pt(`Pivô ${l} inferior`, `<circle cx="${xv}" cy="${y + 25}" r="5"/><text x="${xv}" y="${y + 27.4}">I</text>`)).join("") : "");
