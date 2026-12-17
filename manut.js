@@ -176,12 +176,6 @@
       ${Object.keys(grupos).map(g => `<section class="mn-grupo"><h3>${e(g)}</h3>${g === "Pneus e suspensão" ? eixos(p) : ""}${grupos[g].map(n => linhaItem(p, n)).join("")}</section>`).join("")}
       <button type="button" class="mn-bt sec" data-novo>+ Outro serviço</button>
       ${historico(p)}`, empilha);
-    liga3D(p, v.tipo);
-  }
-  /* van 3D girando (carrega o three.js só aqui); se o aparelho não aguentar, fica o desenho de cima */
-  function liga3D(p, tipo){
-    const el = $("#mnTela .mn-3d"); if (!el) return;
-    import("./van3d.js?v=1").then(m => m.montar(el, {placa: p, tipo, cf: el.dataset.cf, ct: el.dataset.ct})).catch(() => {});
   }
   /* van vista de cima com os dois eixos: cada eixo junta pneus (par), pastilhas, pivôs e rolamentos, com quanto falta pra trocar */
   function eixos(p){
@@ -198,11 +192,11 @@
         <i class="bar"><i style="width:${Math.round(rest * 100)}%"></i></i><small>${s.cls === "sem" ? "toque pra registrar" : `última: ${dataBR(s.ult.data)} · ${kmF(s.ult.km)} km`}</small></button>`; };
     const cf = COR[pior("F")], ct = COR[pior("T")];
     return `<div class="mn-eixos">
-      <div class="mn-3d" data-cf="${cf}" data-ct="${ct}"><span class="mn-3d-dica">↔ arraste pra girar</span><div class="mn-3d-fb"><svg class="mn-top" viewBox="0 0 80 220" aria-hidden="true"><text x="40" y="10" text-anchor="middle" font-size="9" font-weight="800" fill="#7a6a85">FRENTE ▲</text>
+      <svg class="mn-top" viewBox="0 0 80 220" aria-hidden="true"><text x="40" y="10" text-anchor="middle" font-size="9" font-weight="800" fill="#7a6a85">FRENTE ▲</text>
         <rect x="14" y="16" width="52" height="200" rx="16" fill="#f4f1f6" stroke="#b9aec2" stroke-width="2.5"/><path d="M19 40 Q40 30 61 40 L58 56 Q40 50 22 56 Z" fill="#5d7690"/>
         <rect x="4" y="34" width="12" height="30" rx="4" fill="${cf}"/><rect x="64" y="34" width="12" height="30" rx="4" fill="${cf}"/>
         <rect x="4" y="166" width="12" height="30" rx="4" fill="${ct}"/><rect x="64" y="166" width="12" height="30" rx="4" fill="${ct}"/>
-        <line x1="16" y1="49" x2="64" y2="49" stroke="${cf}" stroke-width="2" stroke-dasharray="3 3"/><line x1="16" y1="181" x2="64" y2="181" stroke="${ct}" stroke-width="2" stroke-dasharray="3 3"/></svg></div></div>
+        <line x1="16" y1="49" x2="64" y2="49" stroke="${cf}" stroke-width="2" stroke-dasharray="3 3"/><line x1="16" y1="181" x2="64" y2="181" stroke="${ct}" stroke-width="2" stroke-dasharray="3 3"/></svg>
       <div class="mn-ex"><h4>Eixo dianteiro (frente)</h4><div class="mn-eg">${ITENS.filter(i => i.d === "F").map(bt).join("")}</div></div>
       <div class="mn-ex"><h4>Eixo traseiro</h4><div class="mn-eg">${ITENS.filter(i => i.d === "T").map(bt).join("")}</div></div>
     </div>`;
