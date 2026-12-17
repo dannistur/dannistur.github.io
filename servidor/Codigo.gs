@@ -496,10 +496,11 @@ function frotaSalva_(req){
 /* 📷 foto do documento: guarda no Drive (pasta da frota) e lê o texto com o leitor do Google Drive (grátis)
    pra achar a data de vencimento. A pessoa confere antes de salvar */
 function frotaFoto_(req){
-  const m = String(req.img || "").match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/);
-  if (!m) throw erro_("Foto inválida. Tente de novo.");
-  const bytes = Utilities.base64Decode(m[2]); if (bytes.length > 7e6) throw erro_("Foto muito grande.");
-  const nome = [limpa_(req.placa, 10) || "van", limpa_(req.doc, 60) || "documento", Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd HH'h'mm")].join(" - ") + ".jpg";
+  if (!req.img && req.texto) { const t = String(req.texto).slice(0, 20000); return Object.assign({ok:true, foto: "", leu: t.trim().length > 10}, leDatas_(t)); }   // texto colado
+  const m = String(req.img || "").match(/^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+\/=]+)$/);
+  if (!m) throw erro_("Arquivo inválido. Mande foto ou PDF.");
+  const bytes = Utilities.base64Decode(m[2]); if (bytes.length > 7e6) throw erro_("Arquivo muito grande (máx. 5 MB).");
+  const nome = [limpa_(req.placa, 10) || "van", limpa_(req.doc, 60) || "documento", Utilities.formatDate(new Date(), FUSO, "yyyy-MM-dd HH'h'mm")].join(" - ") + (m[1] === "application/pdf" ? ".pdf" : ".jpg");
   const blob = Utilities.newBlob(bytes, m[1], nome);
   const arq = pastaFrota_().createFile(blob);
   let texto = ""; try { texto = ocr_(blob); } catch(e){ texto = ""; }

@@ -18,7 +18,7 @@
     ...["esquerdo superior", "esquerdo inferior", "direito superior", "direito inferior"].map(l => ({g:"Pneus e suspensão", d:"F", l:"Pivô " + l.replace("esquerdo", "esq.").replace("direito", "dir."), k:"Pivô " + l, i:"🔧", km:60000})),
     ...["esquerdo", "direito"].map(l => ({g:"Pneus e suspensão", d:"F", l:"Rolamento " + l, k:"Rolamento dianteiro " + l, i:"⚙️", km:80000})),
     {g:"Pneus e suspensão", d:"T", l:"Pneus (par)", k:"Pneus traseiros", i:"🛞", km:50000, m:60},
-    {g:"Pneus e suspensão", d:"T", l:"Pastilhas traseiras", k:"Pastilhas traseiras", i:"🛑", km:40000},
+    {g:"Pneus e suspensão", d:"T", l:"Pastilhas traseiras", k:"Pastilhas traseiras", i:"🛑", km:30000},
     ...["esquerdo", "direito"].map(l => ({g:"Pneus e suspensão", d:"T", l:"Rolamento " + l, k:"Rolamento traseiro " + l, i:"⚙️", km:80000})),
     {g:"Pneus e suspensão", k:"Rodízio dos pneus", i:"🔄", km:10000},
     {g:"Pneus e suspensão", k:"Alinhamento e balanceamento", i:"📐", km:10000, m:6},
@@ -294,11 +294,12 @@
     const p = vanAberta, v = D.vans.find(x => x.placa === p) || {}, d = idx === "" ? {nome: "", venc: "", obs: "", foto: ""} : Object.assign({}, (v.docs || [])[+idx]);
     const antigo = idx === "" ? "" : d.nome, falta = DOCS_PADRAO.filter(n => !(v.docs || []).some(x => x.nome === n));
     tela(`<div class="mn-topo"><button type="button" class="mn-voltar" data-volta>‹ ${e(placaFmt(p))}</button><button type="button" class="mn-x" data-fecha aria-label="Fechar">✕</button></div>
-      <div class="mn-ithead"><span class="ic">📄</span><div><h2>${antigo ? e(antigo) : "Novo documento"}</h2><small>Tire uma foto do documento: o app tenta ler a data de vencimento sozinho. Confira antes de salvar.</small></div></div>
+      <div class="mn-ithead"><span class="ic">📄</span><div><h2>${antigo ? e(antigo) : "Novo documento"}</h2><small>Mande foto, PDF ou cole o documento: o app tenta ler a data de vencimento sozinho. Confira antes de salvar.</small></div></div>
       <form class="mn-form" id="mnDoc">
         <div class="campo"><label for="mdNome">Documento</label><input id="mdNome" maxlength="60" value="${e(d.nome)}" placeholder="Ex.: Licenciamento (CRLV)" required>
           ${!antigo && falta.length ? `<div class="mn-sug">${falta.map(n => `<button type="button" data-sug="${e(n)}">${e(n)}</button>`).join("")}</div>` : ""}</div>
-        <label class="mn-foto"><input type="file" accept="image/*" id="mdFoto">📷 ${d.foto ? "Tirar outra foto" : "Tirar foto do documento"}</label>
+        <label class="mn-foto"><input type="file" accept="image/*,application/pdf" id="mdFoto">📷 ${d.foto ? "Mandar outra foto ou PDF" : "Foto ou PDF do documento"}</label>
+        <textarea class="mn-cola" id="mdCola" rows="2" placeholder="📋 Ou cole aqui: segure o dedo e toque em Colar (texto, print ou PDF copiado)"></textarea>
         <div class="mn-fst" id="mdSt">${d.foto ? `📎 <a href="${e(d.foto)}" target="_blank" rel="noopener">ver a foto guardada</a>` : ""}</div>
         <div class="campo"><label for="mdVenc">Vence em</label><input id="mdVenc" type="date" value="${e(d.venc || "")}"></div>
         <div class="campo"><label for="mdObs">Observação <span class="opc">(opcional)</span></label><input id="mdObs" maxlength="120" value="${e(d.obs || "")}" autocomplete="off"></div>
@@ -311,19 +312,29 @@
       const s = ev.target.closest("[data-sug]"); if (s){ $("#mdNome").value = s.dataset.sug; return; }
       const dd = ev.target.closest("[data-dd]"); if (dd){ $("#mdVenc").value = dd.dataset.dd; }
     });
-    $("#mdFoto").addEventListener("change", async ev => {
-      const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    /* lê o documento: foto (reduzida), PDF (vai inteiro) ou texto colado; o servidor acha a data de vencimento */
+    const le = async (f, texto) => {
       const st = $("#mdSt"); st.className = "mn-fst"; st.textContent = "⏳ Lendo o documento… (uns 10 segundos)";
       try {
-        const r = await DT.api("mot_frota_foto", {senha: senha(), img: await reduz(f), placa: p, doc: $("#mdNome").value.trim() || "documento"});
+        let img = "";
+        if (f && f.type === "application/pdf"){ if (f.size > 5e6) throw new Error("PDF muito grande (máx. 5 MB).");
+          img = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); }
+        else if (f) img = await reduz(f);
+        const r = await DT.api("mot_frota_foto", {senha: senha(), img, texto: img ? "" : texto, placa: p, doc: $("#mdNome").value.trim() || "documento"});
         foto = r.foto || foto; if (r.sugestao) $("#mdVenc").value = r.sugestao;
         const outras = (r.datas || []).filter(x => x !== r.sugestao);
-        const pl = r.placa && r.placa !== p ? ` ⚠️ A placa da foto é ${e(r.placa)}, diferente desta van.` : "";
+        const pl = r.placa && r.placa !== p ? ` ⚠️ A placa do documento é ${e(r.placa)}, diferente desta van.` : "";
         st.className = "mn-fst " + (r.sugestao ? "ok" : "av");
-        st.innerHTML = (r.sugestao ? `✅ Li: vence <b>${dataBR(r.sugestao)}</b>. Confira!` : r.exercicio ? `📄 Li "exercício ${e(r.exercicio)}", mas não a data. Coloque à mão.` : r.leu ? "Não achei a data de vencimento. Coloque à mão." : "Não consegui ler a foto (tente com mais luz). Coloque a data à mão.")
-          + pl + (outras.length ? `<br>Outras datas na foto: ${outras.map(x => `<button type="button" data-dd="${x}">${dataBR(x)}</button>`).join("")}` : "")
-          + (foto ? `<br>📎 <a href="${e(foto)}" target="_blank" rel="noopener">ver a foto</a>` : "");
-      } catch(x){ st.className = "mn-fst av"; st.textContent = "❌ " + (x.message || "Não consegui mandar a foto. Confira a internet."); }
+        st.innerHTML = (r.sugestao ? `✅ Li: vence <b>${dataBR(r.sugestao)}</b>. Confira!` : r.exercicio ? `📄 Li "exercício ${e(r.exercicio)}", mas não a data. Coloque à mão.` : r.leu ? "Não achei a data de vencimento. Coloque à mão." : "Não consegui ler (se for foto, tente com mais luz). Coloque a data à mão.")
+          + pl + (outras.length ? `<br>Outras datas no documento: ${outras.map(x => `<button type="button" data-dd="${x}">${dataBR(x)}</button>`).join("")}` : "")
+          + (foto ? `<br>📎 <a href="${e(foto)}" target="_blank" rel="noopener">ver o arquivo</a>` : "");
+      } catch(x){ st.className = "mn-fst av"; st.textContent = "❌ " + (x.message || "Não consegui mandar. Confira a internet."); }
+    };
+    $("#mdFoto").addEventListener("change", ev => { const f = ev.target.files && ev.target.files[0]; if (f) le(f); });
+    $("#mdCola").addEventListener("paste", ev => {
+      const cd = ev.clipboardData, f = cd && [...cd.files].find(x => /^image\/|application\/pdf/.test(x.type));
+      if (f){ ev.preventDefault(); le(f); return; }
+      setTimeout(() => { const t = $("#mdCola").value.trim(); if (t) le(null, t); }, 0);
     });
     const manda = async (extra, bt) => {
       const t = bt.textContent; bt.disabled = true; bt.textContent = "Salvando…"; $("#mdErr").textContent = "";
