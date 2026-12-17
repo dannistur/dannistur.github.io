@@ -176,7 +176,27 @@
       ${Object.keys(grupos).map(g => `<section class="mn-grupo"><h3>${e(g)}</h3>${g === "Pneus e suspensão" ? eixos(p) : ""}${grupos[g].map(n => linhaItem(p, n)).join("")}</section>`).join("")}
       <button type="button" class="mn-bt sec" data-novo>+ Outro serviço</button>
       ${historico(p)}`, empilha);
+    foco();
   }
+  /* mostra no desenho onde fica a peça do item em foco: dedo/mouse em cima, ou o item que está no meio da tela ao rolar */
+  function marca(k){
+    const w = $("#mnTela"); if (!w.querySelector(".mn-eixos")) return;
+    w.querySelectorAll(".pt.on, .mn-e.sel").forEach(x => x.classList.remove("on", "sel"));
+    if (!k) return;
+    w.querySelectorAll(`.pt[data-item="${CSS.escape(k)}"], .mn-e[data-item="${CSS.escape(k)}"]`).forEach(x => x.classList.add(x.classList.contains("pt") ? "on" : "sel"));
+    const it = ITENS.find(i => i.k === k), cap = w.querySelector(".mn-tcap"); if (cap) cap.textContent = it ? (it.d === "T" ? "Traseiro: " : "Dianteiro: ") + it.l : "";
+  }
+  let rolaPend = 0;
+  function foco(){
+    const w = $("#mnTela"), cards = [...w.querySelectorAll(".mn-e")]; if (!cards.length) return;
+    const ref = w.getBoundingClientRect().top + w.clientHeight * .4;
+    let melhor = null, dist = 1e9;
+    cards.forEach(c => { const r = c.getBoundingClientRect(), d = Math.abs((r.top + r.bottom) / 2 - ref); if (d < dist){ dist = d; melhor = c; } });
+    marca(dist < w.clientHeight * .3 ? melhor.dataset.item : "");
+  }
+  document.addEventListener("scroll", ev => { if (ev.target.id === "mnTela" && !rolaPend) rolaPend = requestAnimationFrame(() => { rolaPend = 0; foco(); }); }, true);
+  document.addEventListener("pointerover", ev => { const c = ev.target.closest?.("#mnTela .mn-e, #mnTela .pt"); if (c) marca(c.dataset.item); });
+  document.addEventListener("focusin", ev => { const c = ev.target.closest?.("#mnTela .mn-e"); if (c) marca(c.dataset.item); });
   /* van vista de cima com os dois eixos: cada eixo junta pneus (par), pastilhas, pivôs e rolamentos, com quanto falta pra trocar */
   function eixos(p){
     const COR = {ok: "#1f9a55", breve: "#e0a000", venc: "#d93a2f", sem: "#9aa1ab"}, peso = {venc: 3, breve: 2, ok: 1, sem: 0};
@@ -190,13 +210,20 @@
     const bt = it => { const s = situacao(p, it.k), rest = s.cls === "sem" ? 0 : Math.max(0, 1 - s.fr);
       return `<button type="button" class="mn-e ${s.cls}" data-item="${e(it.k)}"><span class="nm">${it.i} ${e(it.l)}</span><b>${falta(it, s)}</b>
         <i class="bar"><i style="width:${Math.round(rest * 100)}%"></i></i><small>${s.cls === "sem" ? "toque pra registrar" : `última: ${dataBR(s.ult.data)} · ${kmF(s.ult.km)} km`}</small></button>`; };
-    const cf = COR[pior("F")], ct = COR[pior("T")];
+    /* desenho de cima: cada peça na cor da própria situação; o item em foco (dedo em cima ou rolando a tela) acende em roxo */
+    const cor = k => COR[situacao(p, k).cls], pt = (k, svg) => `<g class="pt" data-item="${e(k)}" style="--c:${cor(k)}">${svg}</g>`;
+    const roda = (x, y) => `<rect x="${x}" y="${y}" width="13" height="34" rx="4"/>`;
+    const lados = [["esquerdo", 4, 19, 31], ["direito", 83, 76, 69]];           // lado, x da roda, x da pastilha, x do pivô
+    const eixo = (F, y) => pt(F ? "Pneus dianteiros" : "Pneus traseiros", lados.map(([, x]) => roda(x, y)).join(""))
+      + pt(F ? "Pastilhas dianteiras" : "Pastilhas / lonas traseiras", lados.map(([, , xp]) => `<rect x="${xp}" y="${y + 8}" width="5" height="18" rx="2"/>`).join(""))
+      + lados.map(([l, x]) => pt(`Rolamento ${F ? "dianteiro" : "traseiro"} ${l}`, `<circle cx="${x + 6.5}" cy="${y + 17}" r="4"/>`)).join("")
+      + (F ? lados.map(([l, , , xv]) => pt(`Pivô ${l} superior`, `<circle cx="${xv}" cy="${y + 9}" r="5"/><text x="${xv}" y="${y + 11.4}">S</text>`)
+          + pt(`Pivô ${l} inferior`, `<circle cx="${xv}" cy="${y + 25}" r="5"/><text x="${xv}" y="${y + 27.4}">I</text>`)).join("") : "");
     return `<div class="mn-eixos">
-      <svg class="mn-top" viewBox="0 0 80 220" aria-hidden="true"><text x="40" y="10" text-anchor="middle" font-size="9" font-weight="800" fill="#7a6a85">FRENTE ▲</text>
-        <rect x="14" y="16" width="52" height="200" rx="16" fill="#f4f1f6" stroke="#b9aec2" stroke-width="2.5"/><path d="M19 40 Q40 30 61 40 L58 56 Q40 50 22 56 Z" fill="#5d7690"/>
-        <rect x="4" y="34" width="12" height="30" rx="4" fill="${cf}"/><rect x="64" y="34" width="12" height="30" rx="4" fill="${cf}"/>
-        <rect x="4" y="166" width="12" height="30" rx="4" fill="${ct}"/><rect x="64" y="166" width="12" height="30" rx="4" fill="${ct}"/>
-        <line x1="16" y1="49" x2="64" y2="49" stroke="${cf}" stroke-width="2" stroke-dasharray="3 3"/><line x1="16" y1="181" x2="64" y2="181" stroke="${ct}" stroke-width="2" stroke-dasharray="3 3"/></svg>
+      <div class="mn-topw"><svg class="mn-top" viewBox="0 0 100 250" aria-hidden="true"><text class="tt" x="50" y="10">FRENTE ▲</text>
+        <rect x="17" y="16" width="66" height="228" rx="18" fill="#f4f1f6" stroke="#b9aec2" stroke-width="2.5"/><path d="M23 82 Q50 72 77 82 L74 98 Q50 92 26 98 Z" fill="#5d7690"/>
+        <line x1="30" y1="57" x2="70" y2="57" stroke="#cfc6d6" stroke-width="2"/><line x1="23" y1="203" x2="77" y2="203" stroke="#cfc6d6" stroke-width="2"/>
+        ${eixo(true, 40)}${eixo(false, 186)}</svg><small class="mn-tcap">passe o dedo nos itens</small></div>
       <div class="mn-ex"><h4>Eixo dianteiro (frente)</h4><div class="mn-eg">${ITENS.filter(i => i.d === "F").map(bt).join("")}</div></div>
       <div class="mn-ex"><h4>Eixo traseiro</h4><div class="mn-eg">${ITENS.filter(i => i.d === "T").map(bt).join("")}</div></div>
     </div>`;

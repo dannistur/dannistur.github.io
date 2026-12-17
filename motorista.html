@@ -115,8 +115,17 @@ body{margin:0}
   .mn-it.ok{border-left-color:#1f9a55}.mn-it.ok .st{background:#e3f6ea;color:#16703f}
   .mn-it.breve{border-left-color:#e0a000}.mn-it.breve .st{background:#fff1d6;color:#8a5a00}.mn-it.breve .bar i{background:#e0a000}
   .mn-it.venc{border-left-color:#d93a2f;background:#fff6f5}.mn-it.venc .st{background:#fde3e1;color:#b3261e}.mn-it.venc .bar i{background:#d93a2f}
-  .mn-eixos{display:grid;grid-template-columns:70px minmax(0,1fr);grid-template-rows:auto auto;gap:10px 10px;align-items:stretch}
-  .mn-top{grid-column:1;grid-row:1/3;width:100%;height:auto;align-self:start;position:sticky;top:12px}
+  .mn-eixos{display:grid;grid-template-columns:100px minmax(0,1fr);grid-template-rows:auto auto;gap:10px 10px;align-items:stretch}
+  .mn-topw{grid-column:1;grid-row:1/3;align-self:start;position:sticky;top:12px;display:grid;gap:4px;justify-items:center}
+  .mn-top{width:100%;height:auto;overflow:visible}
+  .mn-top .tt{font:800 9px var(--f-corpo);fill:#7a6a85;text-anchor:middle}
+  .mn-top .pt{fill:var(--c);cursor:pointer;transition:fill .15s}
+  .mn-top .pt text{fill:#fff;font:800 7px var(--f-corpo);text-anchor:middle;pointer-events:none}
+  .mn-top .pt.on{fill:#7b2ff7;filter:drop-shadow(0 0 3px #7b2ff7);animation:mnPisca 1s ease-in-out infinite alternate}
+  @keyframes mnPisca{to{fill:#b388ff}}
+  @media (prefers-reduced-motion:reduce){.mn-top .pt.on{animation:none}}
+  .mn-tcap{font:700 11.5px/1.25 var(--f-corpo);color:#7b2ff7;text-align:center;min-height:2.6em}
+  .mn-e.sel{outline:3px solid #7b2ff7;outline-offset:1px;background:#f5efff}
   .mn-ex{border:2px solid #ece4f0;border-radius:16px;padding:10px;background:#fcfbfd}
   .mn-ex h4{margin:0 0 8px;font:800 15px var(--f-corpo);text-transform:uppercase;letter-spacing:.5px;color:var(--tinta-2)}
   .mn-eg{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
@@ -220,7 +229,7 @@ body{margin:0}
   })();
 </script>
 <script src="embarque-adm.js?v=21"></script>
-<script src="manut.js?v=9"></script>
+<script src="manut.js?v=11"></script>
 <script>
 (function(){
   "use strict";
