@@ -27,7 +27,7 @@
     {g:"Câmbio e embreagem", k:"Óleo do câmbio", i:"🛢️", km:60000},
     {g:"Elétrica e cabine", k:"Bateria", i:"🔋", m:36},
     {g:"Elétrica e cabine", k:"Filtro do ar-condicionado", i:"❄️", km:15000, m:12},
-    {g:"Elétrica e cabine", k:"Palhetas do limpador", i:"🌧️", m:12},
+    {g:"Elétrica e cabine", k:"Palhetas do limpador", i:"🌧️", m:7},
     {g:"Geral", k:"Revisão geral", i:"🧰", km:20000, m:12},
     {g:"Geral", k:"Tacógrafo (aferição)", i:"⏱️", m:24},
   ];
